@@ -2,7 +2,7 @@ import allure
 import pytest
 from textual.app import App
 from textual.pilot import Pilot
-from textual.widgets import Input, Label
+from textual.widgets import ContentSwitcher, Input, Label, TextArea
 
 from tests.e2e.conftest import open_settings_section
 from tests.e2e.test_settings import (
@@ -18,6 +18,7 @@ API_KEY_ROW = "llm-api-key-input"
 BASE_URL_ROW = "llm-base-url-input"
 MODEL_ROW = "llm-model-input"
 CONNECTED = "✓ Connected"
+SYSTEM_PROMPT_ROW = "llm-system-prompt-input"
 
 
 def model_list_is_loading(app: App) -> bool:
@@ -49,6 +50,14 @@ async def click_into_the_field(edceleste, pilot: Pilot, row_id: str):
         lambda: isinstance(pilot.app.focused, Input),
         "the field focused for typing",
     )
+
+
+def llm_section_field_names(app: App) -> list[str]:
+    switcher = app.screen.query_one("#settings-content-switcher", ContentSwitcher)
+    if switcher.current != "settings-llm":
+        return []
+    labels = switcher.query("#settings-llm .entry-label").results(Label)
+    return [str(label.content) for label in labels]
 
 
 async def click_in_the_sections_list(pilot: Pilot, section_id: str):
@@ -186,3 +195,28 @@ async def test_should_not_show_a_change_when_the_journal_path_is_left_unchanged(
         with allure.step("And the Paths section is not marked as changed"):
             assert not section_shows_modified_indicator(pilot.app, "settings-paths")
             assert save_state_text(pilot.app) == ""
+
+
+@allure.title("The prompts in Settings show the System Prompt and no User Prompt")
+async def test_should_show_the_system_prompt_and_no_user_prompt_in_the_llm_settings(
+    edceleste,
+):
+    async with edceleste.run_app() as pilot:
+        await edceleste.boot_to_dashboard(pilot)
+
+        with allure.step("When the Commander opens Settings > LLM"):
+            await open_settings_section(edceleste, pilot, "settings-llm")
+
+        with allure.step("Then the System Prompt field shows the saved prompt"):
+            await edceleste.wait_until(
+                pilot,
+                lambda: "System Prompt:" in llm_section_field_names(pilot.app),
+                "the System Prompt field",
+            )
+            system_prompt_box = pilot.app.screen.query_one(
+                f"#{SYSTEM_PROMPT_ROW} TextArea", TextArea
+            )
+            assert system_prompt_box.text == "You are Celeste, a ship computer."
+
+        with allure.step("And there is no User Prompt field"):
+            assert "User Prompt:" not in llm_section_field_names(pilot.app)

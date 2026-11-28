@@ -1,5 +1,6 @@
 import allure
 import pytest
+import yaml
 from textual.app import App
 
 from edceleste.ui.screens.dashboard.dashboard_screen import DashboardScreen
@@ -20,6 +21,20 @@ async def test_should_open_the_dashboard_after_a_passing_preflight(edceleste):
 
         with allure.step("Then the dashboard is open"):
             assert isinstance(pilot.app.screen, DashboardScreen)
+
+
+@allure.title("An old config.yaml that still has a User Prompt opens the dashboard")
+async def test_should_open_the_dashboard_with_an_old_config_that_has_a_user_prompt(
+    edceleste,
+):
+    with allure.step("Given config.yaml from an older version still has a User Prompt"):
+        old_config = edceleste.settings.model_dump()
+        old_config["llm"]["user_prompt"] = "Answer like a ship computer."
+        edceleste.config_file.write_text(yaml.safe_dump(old_config))
+
+    with allure.step("When EDCeleste starts"):
+        async with edceleste.run_app() as pilot:
+            await edceleste.boot_to_dashboard(pilot, step_keyword="Then")
 
 
 @allure.title("EDCeleste stops watching the journal when the Commander quits")

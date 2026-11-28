@@ -62,7 +62,7 @@ def _make_settings(system_prompt: str = SYSTEM_PROMPT) -> SettingsModel:
     return SettingsModel(
         paths=PathModel(journal_path="C:/j", keybindings_path="C:/k"),
         tts=TTSModel(volume=1.0),
-        llm=LLMModel(system_prompt=system_prompt, user_prompt=""),
+        llm=LLMModel(system_prompt=system_prompt),
         stt=SttModel(model="tiny.en"),
     )
 

@@ -28,14 +28,18 @@ jobs:
             1. Check for outdated dependencies: review open Dependabot PRs
                (`gh pr list --label dependencies`). Dependabot handles the version
                checking; report anything stuck, failing CI, or needing a manual major bump.
-            2. Review open issues older than 90 days
+            2. Review open issues older than 90 days. The issues live in the
+               private planning repository, not here:
+               `gh issue list --repo IqSantiagow/EDCeleste-planning --state open`
             3. Check for TODO comments in recent commits
             4. Verify README.md and .claude/CLAUDE.md against the code: referenced paths
                exist, documented config fields exist in SettingsModel, and class names
                in the architecture diagrams still exist in src/
-            5. Review recent pull requests to main branch for any unresolved comments or issues
+            5. Review recent pull requests to main branch for any unresolved comments or issues.
+               Read the comments of each one with `gh pr view <number> --comments`.
 
-            Create a single issue summarizing any findings.
+            Create a single issue summarizing the findings, only when one of
+            them needs action. When everything is clean, create no issue.
             If critical security issues are found, also comment on open PRs.
 
           claude_args: |

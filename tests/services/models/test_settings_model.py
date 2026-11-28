@@ -289,12 +289,26 @@ class TestInstinctSettings(unittest.TestCase):
         llm_model = LLMModel.model_validate(
             {
                 "system_prompt": "",
-                "user_prompt": "",
                 "instinct": {"enabled": True, "device": "cuda"},
             }
         )
 
         self.assertTrue(llm_model.instinct.enabled)
+
+
+class TestLLMModelPrompts(unittest.TestCase):
+    def test_config_without_user_prompt_loads(self):
+        llm_model = LLMModel.model_validate({"system_prompt": "sp"})
+
+        self.assertEqual(llm_model.system_prompt, "sp")
+
+    def test_old_config_with_user_prompt_still_loads(self):
+        llm_model = LLMModel.model_validate(
+            {"system_prompt": "sp", "user_prompt": "up"}
+        )
+
+        self.assertEqual(llm_model.system_prompt, "sp")
+        self.assertNotIn("user_prompt", llm_model.model_dump())
 
 
 class TestGameActionsModel(unittest.TestCase):
@@ -339,7 +353,7 @@ def _base_settings_kwargs() -> dict:
     return dict(
         paths=PathModel(journal_path="C:/j", keybindings_path="C:/k"),
         tts=TTSModel(voice="en-GB-SoniaNeural", volume=1.0),
-        llm=LLMModel(api_key="sk-ant-test", system_prompt="prompt", user_prompt=""),
+        llm=LLMModel(api_key="sk-ant-test", system_prompt="prompt"),
         stt=SttModel(model="tiny.en"),
     )
 

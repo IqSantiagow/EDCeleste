@@ -15,7 +15,7 @@ def _make_settings() -> SettingsModel:
     return SettingsModel(
         paths=PathModel(journal_path="C:/j", keybindings_path="C:/k"),
         tts=TTSModel(volume=1.0),
-        llm=LLMModel(api_key="sk-ant-test", system_prompt="sp", user_prompt=""),
+        llm=LLMModel(api_key="sk-ant-test", system_prompt="sp"),
         stt=SttModel(model="tiny.en"),
     )
 

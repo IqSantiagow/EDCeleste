@@ -31,9 +31,7 @@ def _make_settings(
     return SettingsModel(
         paths=PathModel(journal_path="C:/j", keybindings_path="C:/k"),
         tts=TTSModel(volume=1.0),
-        llm=LLMModel(
-            api_key="sk-ant-test", system_prompt=SYSTEM_PROMPT, user_prompt=""
-        ),
+        llm=LLMModel(api_key="sk-ant-test", system_prompt=SYSTEM_PROMPT),
         stt=SttModel(
             model=model, enabled=enabled, input_device=input_device, hotkey=hotkey
         ),
