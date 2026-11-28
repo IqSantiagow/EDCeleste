@@ -27,7 +27,6 @@ class WidgetSettingsSectionContentColumn(Vertical):
     ):
         """settings is the screen's working copy. The section containers change
         it in place when the pilot edits a value. keybinds are only shown."""
-        # TODO: Think about how to handle keybinds better
         super().__init__(*args, **kwargs)
         self.settings = settings
         self.keybinds = keybinds

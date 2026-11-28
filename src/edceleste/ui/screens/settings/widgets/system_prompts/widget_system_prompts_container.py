@@ -55,7 +55,6 @@ class SystemPromptsInputWidgetIds(enum.StrEnum):
     LLM_API_KEY_INPUT = "llm-api-key-input"
     LLM_BASE_URL_INPUT = "llm-base-url-input"
     LLM_SYSTEM_PROMPT_INPUT = "llm-system-prompt-input"
-    LLM_USER_PROMPT_INPUT = "llm-user-prompt-input"
     INSTINCT_ENABLED_INPUT = "instinct-enabled-input"
 
 
@@ -179,16 +178,8 @@ class WidgetSystemPromptsContainer(WidgetBaseSettingsContainer):
             yield WidgetLabeledTextAreaRow(
                 "System Prompt:",
                 self.llm_model.system_prompt,
-                # TODO: Implement validation logic
                 lambda value: self.log(f"System prompt submitted: {value}"),
                 id=SystemPromptsInputWidgetIds.LLM_SYSTEM_PROMPT_INPUT,
-            )
-            yield WidgetLabeledTextAreaRow(
-                "User Prompt:",
-                self.llm_model.user_prompt,
-                # TODO: Implement validation logic. Not wired into LLMService yet.
-                lambda value: self.log(f"User prompt submitted: {value}"),
-                id=SystemPromptsInputWidgetIds.LLM_USER_PROMPT_INPUT,
             )
 
     def compose_model_row(self, provider: LLMProviderModel) -> ComposeResult:
@@ -243,8 +234,6 @@ class WidgetSystemPromptsContainer(WidgetBaseSettingsContainer):
             self.refetch_models()
         elif message.sender_id == SystemPromptsInputWidgetIds.LLM_SYSTEM_PROMPT_INPUT:
             self.llm_model.system_prompt = message.new_value
-        elif message.sender_id == SystemPromptsInputWidgetIds.LLM_USER_PROMPT_INPUT:
-            self.llm_model.user_prompt = message.new_value
         elif message.sender_id == SystemPromptsInputWidgetIds.INSTINCT_ENABLED_INPUT:
             self.llm_model.instinct.enabled = message.new_value
 

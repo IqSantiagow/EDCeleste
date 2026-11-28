@@ -19,7 +19,7 @@ def _make_settings() -> SettingsModel:
     return SettingsModel(
         paths=PathModel(journal_path="C:/j", keybindings_path="C:/k"),
         tts=TTSModel(volume=1.0),
-        llm=LLMModel(system_prompt="sp", user_prompt=""),
+        llm=LLMModel(system_prompt="sp"),
         stt=SttModel(model="tiny.en"),
     )
 

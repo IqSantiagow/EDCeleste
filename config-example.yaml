@@ -78,4 +78,3 @@ llm:
   instinct:
     enabled: false
   system_prompt: "You are a helpful assistant for Elite Dangerous."
-  user_prompt: "Summarize the current game state."

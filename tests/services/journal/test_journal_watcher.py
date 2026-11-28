@@ -39,7 +39,7 @@ def _make_settings(journal_path: str) -> SettingsModel:
     return SettingsModel(
         paths=PathModel(journal_path=journal_path, keybindings_path="C:/k"),
         tts=TTSModel(volume=1.0),
-        llm=LLMModel(api_key="sk-ant-test", system_prompt="sp", user_prompt=""),
+        llm=LLMModel(api_key="sk-ant-test", system_prompt="sp"),
         stt=SttModel(model="tiny.en"),
     )
 

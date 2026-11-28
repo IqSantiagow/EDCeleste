@@ -26,7 +26,6 @@ tts:
   volume: 1.0
 llm:
   system_prompt: sp
-  user_prompt: up
 stt:
   model: tiny.en
 """
@@ -47,7 +46,7 @@ def _make_settings(system_prompt: str = "sp", journal_path: str = "C:/j"):
     return SettingsModel(
         paths=PathModel(journal_path=journal_path, keybindings_path="C:/k"),
         tts=TTSModel(volume=1.0),
-        llm=LLMModel(system_prompt=system_prompt, user_prompt="up"),
+        llm=LLMModel(system_prompt=system_prompt),
         stt=SttModel(model="tiny.en"),
     )
 

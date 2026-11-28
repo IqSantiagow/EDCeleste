@@ -78,9 +78,7 @@ def _make_settings(
     settings = SettingsModel(
         paths=PathModel(journal_path="C:/j", keybindings_path="C:/k"),
         tts=TTSModel(provider=params.type, params=params, volume=SAVED_VOLUME),
-        llm=LLMModel(
-            api_key="sk-ant-test", system_prompt=SYSTEM_PROMPT, user_prompt=""
-        ),
+        llm=LLMModel(api_key="sk-ant-test", system_prompt=SYSTEM_PROMPT),
         stt=SttModel(model="tiny.en"),
     )
     settings.tts.ship_effect = ship_effect

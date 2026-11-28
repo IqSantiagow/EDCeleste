@@ -258,9 +258,6 @@ class LLMModel(BaseModel):
     system_prompt: str = Field(
         description="The system prompt for the LLM",
     )
-    user_prompt: str = Field(
-        description="The user prompt for the LLM",
-    )
 
 
 class GameActionsModel(BaseModel, validate_assignment=True):

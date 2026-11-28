@@ -60,7 +60,6 @@ def make_settings(enabled: bool, game_actions_enabled: bool = False) -> Settings
         tts=TTSModel(volume=1.0),
         llm=LLMModel(
             system_prompt="sp",
-            user_prompt="",
             instinct=InstinctModel(enabled=enabled),
         ),
         stt=SttModel(model="tiny.en"),

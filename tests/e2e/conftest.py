@@ -875,9 +875,7 @@ class EdCelesteTestEnvironment:
                     keybindings_path=str(bindings_folder),
                 ),
                 tts=TTSModel(volume=1.0),
-                llm=LLMModel(
-                    system_prompt="You are Celeste, a ship computer.", user_prompt=""
-                ),
+                llm=LLMModel(system_prompt="You are Celeste, a ship computer."),
                 stt=SttModel(enabled=False, model="tiny.en"),
                 # An empty dict turns every reaction off - an automatic LLM answer
                 # to LoadGame would show up in the middle of a test

@@ -21,7 +21,7 @@ def _make_settings(event_reactions: dict[str, bool] | None = None) -> SettingsMo
     settings = SettingsModel(
         paths=PathModel(journal_path="C:/j", keybindings_path="C:/k"),
         tts=TTSModel(volume=1.0),
-        llm=LLMModel(api_key="sk-ant-test", system_prompt="prompt", user_prompt=""),
+        llm=LLMModel(api_key="sk-ant-test", system_prompt="prompt"),
         stt=SttModel(model="tiny.en"),
     )
     if event_reactions is not None:
