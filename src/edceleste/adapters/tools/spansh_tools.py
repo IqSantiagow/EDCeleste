@@ -1,11 +1,13 @@
 import difflib
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
 import httpx
 from pydantic import BaseModel, Field
-from pydantic_ai import ToolReturn
+from edceleste.adapters.tools.external_lookup import (
+    run_lookup_if_enabled_or_return_error,
+)
 from edceleste.adapters.tools.tool_register import ToolRegister as tr
 from edceleste.protocols.game_state_protocol import GameStateProtocol
 from edceleste.services.settings_service import SettingsService
@@ -419,36 +421,6 @@ class SpanshTools:
         except ValueError as e:
             raise ValueError("Spansh returned an invalid response") from e
 
-    async def _run_lookup_if_enabled_or_return_error(
-        self, work: Callable[[], Awaitable[dict[str, Any]]]
-    ) -> ToolReturn:
-        """The part every tool shares. Returns an error ToolReturn without
-        calling work (so without any request) when the external_apis switch is
-        off. Otherwise awaits work and wraps its dict in a ToolReturn with
-        metadata is_error=False.
-        A ValueError from work (unknown system or service, unreadable answer;
-        its text is passed on as it is) and any httpx.HTTPError (timeout, no
-        network, error status) become an error ToolReturn with a sentence for
-        the pilot. Other exceptions (for example a KeyError when Spansh changes
-        its answer) are not caught here and end the LLM turn."""
-        if not self.settings_service.get_settings().external_apis.enabled:
-            return self._error_tool_return("Outside lookups are disabled by the user.")
-
-        try:
-            answer = await work()
-        except httpx.TimeoutException:
-            return self._error_tool_return("Spansh did not answer in time.")
-        except httpx.HTTPStatusError as e:
-            return self._error_tool_return(
-                f"Spansh answered with an error code: {e.response.status_code}."
-            )
-        except httpx.HTTPError:
-            return self._error_tool_return("Spansh did not answer.")
-        except ValueError as e:
-            return self._error_tool_return(str(e))
-
-        return ToolReturn(return_value=answer, metadata={"is_error": False})
-
     def _name_or_current_system(self, system_name: str) -> str:
         """Gives system_name back, or the system the pilot is in now when
         system_name is an empty string. Reads the game state, changes nothing.
@@ -569,6 +541,7 @@ class SpanshTools:
         readable_name="Find Stations",
         param_name="from_system, max_distance_ly, services, modules, ships",
     )
+    @run_lookup_if_enabled_or_return_error("Spansh")
     async def find_stations(
         self,
         from_system: str = "",
@@ -576,7 +549,7 @@ class SpanshTools:
         services: list[str] | None = None,
         modules: list[ModuleQuery] | None = None,
         ships: list[str] | None = None,
-    ) -> ToolReturn:
+    ) -> dict[str, Any]:
         """Find the nearest stations in the galaxy around a star system, from
         outside data: use it for "where is the nearest Material Trader",
         "where can I repair and refuel", "where can I buy a 5A frame shift
@@ -610,63 +583,56 @@ class SpanshTools:
         when lookups are switched off, the current system is not known yet,
         the system, a service, a module or a ship is unknown (the error gives
         the closest known names), or Spansh does not answer."""
-
-        async def look_up_stations() -> dict[str, Any]:
-            system_name = self._name_or_current_system(from_system)
-            spelled_services = self._spell_names_or_raise_if_unknown(
-                services or [], KNOWN_SERVICES, "service"
-            )
-            spelled_modules = self._spell_modules_or_raise_if_unknown(modules or [])
-            spelled_ships = self._spell_names_or_raise_if_unknown(
-                ships or [], KNOWN_SHIPS, "ship"
-            )
-            answer = await self._fetch_raw_station_search_answer(
-                system_name,
-                max_distance_ly,
-                spelled_services,
-                spelled_modules,
-                spelled_ships,
-            )
-            stations = []
-            for station in answer["results"]:
-                if station["system_name"].lower() in JUNK_SYSTEM_NAMES:
-                    continue
-                if not self._station_sells_all_modules_and_ships(
-                    station, spelled_modules, spelled_ships
-                ):
-                    continue
-                shortened = self._pick_station_fields_for_pilot(station)
-                if spelled_modules:
-                    shortened["outfitting_data_age_days"] = (
-                        self._days_since_spansh_update(
-                            station.get("outfitting_updated_at")
-                        )
-                    )
-                if spelled_ships:
-                    shortened["shipyard_data_age_days"] = (
-                        self._days_since_spansh_update(
-                            station.get("shipyard_updated_at")
-                        )
-                    )
-                stations.append(shortened)
-            return {
-                "from_system": answer["reference"]["name"],
-                "stations": stations[:MAX_STATIONS_SHOWN],
-            }
-
-        return await self._run_lookup_if_enabled_or_return_error(look_up_stations)
+        system_name = self._name_or_current_system(from_system)
+        spelled_services = self._spell_names_or_raise_if_unknown(
+            services or [], KNOWN_SERVICES, "service"
+        )
+        spelled_modules = self._spell_modules_or_raise_if_unknown(modules or [])
+        spelled_ships = self._spell_names_or_raise_if_unknown(
+            ships or [], KNOWN_SHIPS, "ship"
+        )
+        answer = await self._fetch_raw_station_search_answer(
+            system_name,
+            max_distance_ly,
+            spelled_services,
+            spelled_modules,
+            spelled_ships,
+        )
+        stations = []
+        for station in answer["results"]:
+            if station["system_name"].lower() in JUNK_SYSTEM_NAMES:
+                continue
+            if not self._station_sells_all_modules_and_ships(
+                station, spelled_modules, spelled_ships
+            ):
+                continue
+            shortened = self._pick_station_fields_for_pilot(station)
+            if spelled_modules:
+                shortened["outfitting_data_age_days"] = self._days_since_spansh_update(
+                    station.get("outfitting_updated_at")
+                )
+            if spelled_ships:
+                shortened["shipyard_data_age_days"] = self._days_since_spansh_update(
+                    station.get("shipyard_updated_at")
+                )
+            stations.append(shortened)
+        return {
+            "from_system": answer["reference"]["name"],
+            "stations": stations[:MAX_STATIONS_SHOWN],
+        }
 
     @tr.register_tool(
         name="find_systems",
         readable_name="Find Systems",
         param_name="from_system, max_distance_ly, faction",
     )
+    @run_lookup_if_enabled_or_return_error("Spansh")
     async def find_systems(
         self,
         from_system: str = "",
         max_distance_ly: float = 50,
         faction: str = "",
-    ) -> ToolReturn:
+    ) -> dict[str, Any]:
         """Find the star systems around a star system, from outside data: use
         it for "which systems are within 20 light years of here" or "where is
         the nearest system of the faction X". Leave from_system empty to search
@@ -688,27 +654,23 @@ class SpanshTools:
         name. Answers with an error text when lookups are switched off, the
         current system is not known yet, the system is unknown, or Spansh does
         not answer."""
-
-        async def look_up_systems() -> dict[str, Any]:
-            system_name = self._name_or_current_system(from_system)
-            answer = await self._fetch_raw_system_search_answer(
-                system_name, max_distance_ly, faction
-            )
-            systems_without_junk = [
-                {"name": system["name"], "distance_ly": round(system["distance"], 2)}
-                for system in answer["results"]
-                if system["name"].lower() not in JUNK_SYSTEM_NAMES
-            ]
-            systems_shown = systems_without_junk[:MAX_SYSTEMS_SHOWN]
-            systems_past_this_page = answer["count"] - len(answer["results"])
-            systems_cut_from_this_page = len(systems_without_junk) - len(systems_shown)
-            return {
-                "from_system": answer["reference"]["name"],
-                "systems": systems_shown,
-                "systems_left_out": systems_past_this_page + systems_cut_from_this_page,
-            }
-
-        return await self._run_lookup_if_enabled_or_return_error(look_up_systems)
+        system_name = self._name_or_current_system(from_system)
+        answer = await self._fetch_raw_system_search_answer(
+            system_name, max_distance_ly, faction
+        )
+        systems_without_junk = [
+            {"name": system["name"], "distance_ly": round(system["distance"], 2)}
+            for system in answer["results"]
+            if system["name"].lower() not in JUNK_SYSTEM_NAMES
+        ]
+        systems_shown = systems_without_junk[:MAX_SYSTEMS_SHOWN]
+        systems_past_this_page = answer["count"] - len(answer["results"])
+        systems_cut_from_this_page = len(systems_without_junk) - len(systems_shown)
+        return {
+            "from_system": answer["reference"]["name"],
+            "systems": systems_shown,
+            "systems_left_out": systems_past_this_page + systems_cut_from_this_page,
+        }
 
     @staticmethod
     def _pick_station_fields_for_pilot(station: dict[str, Any]) -> dict[str, Any]:
@@ -732,10 +694,3 @@ class SpanshTools:
         if station.get("material_trader"):
             shortened["material_trader_kind"] = station["material_trader"]
         return shortened
-
-    @staticmethod
-    def _error_tool_return(text: str) -> ToolReturn:
-        """A ToolReturn whose value is text for the pilot and whose metadata
-        says is_error=True, so COMMS shows an error and the LLM tells the pilot.
-        Nothing is raised, so the LLM turn goes on."""
-        return ToolReturn(return_value=text, metadata={"is_error": True})
