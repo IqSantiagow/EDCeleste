@@ -93,8 +93,8 @@ The first start creates `config.yaml` and asks you to fill in three things, then
 - `llm.provider.api_key`: the key of your LLM provider (OpenRouter by default)
 
 Everything else is set in the app under **Settings** (`Ctrl+R`). `config-example.yaml` shows every option.
-With `external_apis.enabled` on, Celeste looks up systems, stations, modules and ships on EDSM and Spansh,
-so it needs internet. It sends only names and the search radius.
+With `external_apis.enabled` on, Celeste looks up systems, stations, modules, ships and commodity prices on EDSM
+and Spansh, so it needs internet. It sends only names, the search radius and the smallest amount of a commodity.
 
 | Key      | Where     | Action                            |
 |----------|-----------|-----------------------------------|

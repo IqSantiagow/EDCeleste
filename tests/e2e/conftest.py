@@ -458,7 +458,10 @@ class FakeSpansh:
     400 for a system it does not know. An unknown service finds nothing. A
     station is kept for a module or ship search only when its own "modules"
     list has every asked module (same name, and same class and rating when
-    asked) and its "ships" list every asked ship. The
+    asked) and its "ships" list every asked ship. A station is kept for a
+    market search only when its own "market" list has the asked commodity with
+    supply, demand and buy price inside the asked ranges, and a search sorted
+    by a market price puts the stations in that price order. The
     system search answers the same way from the systems the test gave it,
     keeps only the systems of the asked faction (exact name), and counts all
     matches, also those past the asked size. It remembers every request that
@@ -511,8 +514,12 @@ class FakeSpansh:
             station
             for station in self.stations_around[system_name]
             if station["distance"] <= biggest_distance
-            and station["type"] not in left_out_types
+            and station.get("type") not in left_out_types
             and all(service in station["services"] for service in asked_services)
+            and all(
+                self.trades_commodity(station, market_filter)
+                for market_filter in filters.get("market", [])
+            )
             and all(
                 self.sells_module(station, module_filter)
                 for module_filter in filters.get("modules", [])
@@ -523,7 +530,7 @@ class FakeSpansh:
                 for ship_filter in filters.get("ships", [])
             )
         ]
-        found.sort(key=lambda station: station["distance"])
+        self.sort_stations(found, body["sort"][0])
         return httpx.Response(
             200,
             json={
@@ -531,6 +538,39 @@ class FakeSpansh:
                 "count": len(found),
                 "results": found[: body["size"]],
             },
+        )
+
+    @staticmethod
+    def market_entry(station: dict, commodity_name: str) -> dict | None:
+        for entry in station.get("market", []):
+            if entry["commodity"] == commodity_name:
+                return entry
+        return None
+
+    def trades_commodity(self, station: dict, market_filter: dict) -> bool:
+        entry = self.market_entry(station, market_filter["name"])
+        if entry is None:
+            return False
+        for field in ["supply", "demand", "buy_price"]:
+            if field not in market_filter:
+                continue
+            smallest, biggest = market_filter[field]["value"]
+            if not smallest <= entry[field] <= biggest:
+                return False
+        return True
+
+    def sort_stations(self, stations: list[dict], sort: dict) -> None:
+        if "distance" in sort:
+            stations.sort(key=lambda station: station["distance"])
+            return
+        [(sort_field, [asked])] = sort.items()
+        price_field = {
+            "market_buy_price": "buy_price",
+            "market_sell_price": "sell_price",
+        }[sort_field]
+        stations.sort(
+            key=lambda station: self.market_entry(station, asked["name"])[price_field],
+            reverse=asked["direction"] == "desc",
         )
 
     @staticmethod

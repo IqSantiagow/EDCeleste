@@ -973,3 +973,447 @@ async def test_should_say_lookups_are_disabled_for_a_module_or_ship_search_when_
 
         with allure.step("And no request left the computer"):
             assert fake_spansh.requests == []
+
+
+def traded_commodity(
+    commodity: str,
+    buy_price: int = 0,
+    sell_price: int = 0,
+    supply: int = 0,
+    demand: int = 0,
+) -> dict:
+    return {
+        "commodity": commodity,
+        "buy_price": buy_price,
+        "sell_price": sell_price,
+        "supply": supply,
+        "demand": demand,
+    }
+
+
+def market_station(
+    name: str,
+    distance: float,
+    market: list[dict],
+    market_updated_at: str | None,
+    services: tuple[str, ...] = (),
+) -> dict:
+    return {
+        "name": name,
+        "system_name": "Sol" if distance == 0 else "Alpha Centauri",
+        "distance": distance,
+        "distance_to_arrival": 100,
+        "type": "Coriolis Starport",
+        "services": ["Dock", "Market", *services],
+        "market": market,
+        "market_updated_at": market_updated_at,
+    }
+
+
+def assert_only_names_a_radius_and_an_amount_were_sent(body: dict) -> None:
+    assert set(body) == {"filters", "sort", "size", "page", "reference_system"}
+    assert set(body["filters"]) <= {"distance", "type", "services", "market"}
+    assert set(body["filters"]["distance"]) == {"min", "max"}
+    for service in body["filters"].get("services", []):
+        assert set(service) == {"name"}
+    for commodity in body["filters"]["market"]:
+        assert set(commodity) <= {"name", "supply", "demand", "buy_price"}
+
+
+@allure.title(
+    "Asking where to buy tritium near here lists sellers cheapest first, with "
+    "price, supply and the age of the market data"
+)
+async def test_should_list_tritium_sellers_near_here_cheapest_first(edceleste):
+    with allure.step("Given outside lookups are allowed in the settings"):
+        edceleste.allow_external_apis()
+
+    with allure.step(
+        "And Spansh knows three stations around Sol selling tritium, the cheapest "
+        "the farthest and one an old settlement of no known type, and one that "
+        "lists tritium but has none to sell"
+    ):
+        old_settlement = market_station(
+            "Old Silo",
+            12.0,
+            [traded_commodity("Tritium", buy_price=45000, supply=200)],
+            spansh_time_days_ago(900),
+        )
+        del old_settlement["type"]
+        fake_spansh = edceleste.use_fake_spansh()
+        fake_spansh.stations_around["Sol"] = [
+            market_station(
+                "Near Pricey",
+                0.0,
+                [traded_commodity("Tritium", buy_price=52000, supply=900)],
+                spansh_time_days_ago(1),
+            ),
+            old_settlement,
+            market_station(
+                "Sold Out",
+                1.0,
+                [traded_commodity("Tritium", sell_price=40000, demand=5000)],
+                spansh_time_days_ago(1),
+            ),
+            market_station(
+                "Far Cheap",
+                30.0,
+                [traded_commodity("Tritium", buy_price=41000, supply=8000)],
+                spansh_time_days_ago(3),
+            ),
+        ]
+
+    with allure.step(
+        "And the LLM searches for tritium to buy near the Commander and repeats "
+        "what the tool answers"
+    ):
+        edceleste.use_scripted_model(
+            call_tools_then_tell_what_they_answered(
+                [
+                    (
+                        "find_stations",
+                        '{"commodity": {"name": "Tritium", "action": "buy"}}',
+                    )
+                ]
+            )
+        )
+
+    async with edceleste.run_app() as pilot:
+        await edceleste.boot_to_dashboard(pilot, step_keyword="And")
+
+        with allure.step("And the Commander is in the Sol system"):
+            edceleste.append_fsd_jumps_to_systems(["Sol"])
+            edceleste.write_status_file()
+            await edceleste.wait_until(
+                pilot,
+                lambda: label_text(pilot.app, "#navigation-system") == "Sol",
+                "Sol as the current system on the dashboard",
+            )
+
+        with allure.step("When the Commander asks where to buy tritium near here"):
+            await ask_and_wait_for_celestes_reply(
+                edceleste, pilot, "Where can I buy tritium near here?"
+            )
+
+        with allure.step("Then COMMS lists the three sellers, cheapest first"):
+            answer = json.loads(celestes_last_reply(pilot.app))
+            assert answer["from_system"] == "Sol"
+            assert station_names(answer) == ["Far Cheap", "Old Silo", "Near Pricey"]
+
+        with allure.step("And COMMS shows for each the price and the supply"):
+            assert [(s["price"], s["supply"]) for s in answer["stations"]] == [
+                (41000, 8000),
+                (45000, 200),
+                (52000, 900),
+            ]
+
+        with allure.step(
+            "And COMMS shows how many days ago each market was seen, the very old "
+            "one too"
+        ):
+            assert [s["market_data_age_days"] for s in answer["stations"]] == [
+                3,
+                900,
+                1,
+            ]
+
+        with allure.step("And the station with no tritium to sell is left out"):
+            assert "Sold Out" not in celestes_last_reply(pilot.app)
+
+        with allure.step(
+            "And Spansh was asked once about Sol, with only a name, a radius and "
+            "an amount"
+        ):
+            assert len(fake_spansh.requests) == 1
+            body = fake_spansh.sent_bodies()[0]
+            assert body["reference_system"] == "Sol"
+            assert_only_names_a_radius_and_an_amount_were_sent(body)
+            assert [c["name"] for c in body["filters"]["market"]] == ["Tritium"]
+
+
+@allure.title(
+    "Asking where to sell a load of gold lists buyers best paid first, with "
+    "price, demand and the age of the market data"
+)
+async def test_should_list_buyers_of_a_load_of_gold_best_paid_first(edceleste):
+    with allure.step("Given outside lookups are allowed in the settings"):
+        edceleste.allow_external_apis()
+
+    with allure.step(
+        "And Spansh knows three stations that want 500 tons of gold or more, one "
+        "of them with no market time, and a better paying one that wants only 499"
+    ):
+        fake_spansh = edceleste.use_fake_spansh()
+        fake_spansh.stations_around["Sol"] = [
+            market_station(
+                "Near Low Payer",
+                0.0,
+                [traded_commodity("Gold", sell_price=48000, demand=2000)],
+                spansh_time_days_ago(2),
+            ),
+            market_station(
+                "Small Buyer",
+                1.0,
+                [traded_commodity("Gold", sell_price=90000, demand=499)],
+                spansh_time_days_ago(1),
+            ),
+            market_station(
+                "Undated Buyer",
+                5.0,
+                [traded_commodity("Gold", sell_price=55000, demand=900)],
+                None,
+            ),
+            market_station(
+                "Far Top Payer",
+                20.0,
+                [traded_commodity("Gold", sell_price=67000, demand=500)],
+                spansh_time_days_ago(5),
+            ),
+        ]
+
+    with allure.step(
+        "And the LLM searches near Sol for a place to sell 500 tons of gold, "
+        "written in small letters, and repeats what the tool answers"
+    ):
+        edceleste.use_scripted_model(
+            call_tools_then_tell_what_they_answered(
+                [
+                    (
+                        "find_stations",
+                        '{"from_system": "Sol", "commodity": '
+                        '{"name": "gold", "action": "sell", "min_amount": 500}}',
+                    )
+                ]
+            )
+        )
+
+    async with edceleste.run_app() as pilot:
+        await edceleste.boot_to_dashboard(pilot, step_keyword="And")
+
+        with allure.step("When the Commander asks where to sell 500 tons of gold"):
+            await ask_and_wait_for_celestes_reply(
+                edceleste, pilot, "Where do I sell 500 tons of gold?"
+            )
+
+        with allure.step("Then COMMS lists the three buyers, best paid first"):
+            answer = json.loads(celestes_last_reply(pilot.app))
+            assert station_names(answer) == [
+                "Far Top Payer",
+                "Undated Buyer",
+                "Near Low Payer",
+            ]
+
+        with allure.step("And COMMS shows for each the price and the demand"):
+            assert [(s["price"], s["demand"]) for s in answer["stations"]] == [
+                (67000, 500),
+                (55000, 900),
+                (48000, 2000),
+            ]
+
+        with allure.step(
+            "And COMMS shows how many days ago each market was seen, unknown when "
+            "Spansh does not say"
+        ):
+            assert [s["market_data_age_days"] for s in answer["stations"]] == [
+                5,
+                None,
+                2,
+            ]
+
+        with allure.step("And the station that wants less than the load is left out"):
+            assert "Small Buyer" not in celestes_last_reply(pilot.app)
+
+        with allure.step(
+            "And Spansh was asked once for gold as it spells it and for 500 tons"
+        ):
+            assert len(fake_spansh.requests) == 1
+            body = fake_spansh.sent_bodies()[0]
+            assert_only_names_a_radius_and_an_amount_were_sent(body)
+            [commodity] = body["filters"]["market"]
+            assert commodity["name"] == "Gold"
+            assert commodity["demand"]["value"][0] == 500
+
+
+@allure.title(
+    "Asking where to sell gold and also repair shows only stations that do both, "
+    "in one search"
+)
+async def test_should_show_only_stations_that_buy_gold_and_repair(edceleste):
+    with allure.step("Given outside lookups are allowed in the settings"):
+        edceleste.allow_external_apis()
+
+    with allure.step(
+        "And Spansh knows one station that buys gold and repairs, one that only "
+        "buys gold and one that only repairs"
+    ):
+        one_day_ago = spansh_time_days_ago(1)
+        gold = traded_commodity("Gold", sell_price=50000, demand=300)
+        better_paid_gold = traded_commodity("Gold", sell_price=70000, demand=300)
+        silver = traded_commodity("Silver", sell_price=40000, demand=300)
+        fake_spansh = edceleste.use_fake_spansh()
+        fake_spansh.stations_around["Sol"] = [
+            market_station("Only Buys Gold", 0.0, [better_paid_gold], one_day_ago),
+            market_station("Only Repairs", 1.0, [silver], one_day_ago, ("Repair",)),
+            market_station(
+                "Buys Gold And Repairs", 10.0, [gold], one_day_ago, ("Repair",)
+            ),
+        ]
+
+    with allure.step(
+        "And the LLM searches near Sol for repair and a place to sell gold in one "
+        "search and repeats what the tool answers"
+    ):
+        edceleste.use_scripted_model(
+            call_tools_then_tell_what_they_answered(
+                [
+                    (
+                        "find_stations",
+                        '{"from_system": "Sol", "services": ["Repair"], '
+                        '"commodity": {"name": "Gold", "action": "sell"}}',
+                    )
+                ]
+            )
+        )
+
+    async with edceleste.run_app() as pilot:
+        await edceleste.boot_to_dashboard(pilot, step_keyword="And")
+
+        with allure.step("When the Commander asks where to sell gold and repair"):
+            await ask_and_wait_for_celestes_reply(
+                edceleste, pilot, "Where can I sell gold and also repair?"
+            )
+
+        with allure.step("Then COMMS lists only the station that does both"):
+            answer = json.loads(celestes_last_reply(pilot.app))
+            assert station_names(answer) == ["Buys Gold And Repairs"]
+
+        with allure.step("And COMMS shows its price and demand"):
+            station = answer["stations"][0]
+            assert (station["price"], station["demand"]) == (50000, 300)
+
+        with allure.step("And Spansh was asked once for the service and the gold"):
+            assert len(fake_spansh.requests) == 1
+            body = fake_spansh.sent_bodies()[0]
+            assert_only_names_a_radius_and_an_amount_were_sent(body)
+            assert body["filters"]["services"] == [{"name": "Repair"}]
+            assert [c["name"] for c in body["filters"]["market"]] == ["Gold"]
+
+
+@allure.title(
+    "With nobody selling the commodity nearby Celeste says nothing was found, "
+    "not an error"
+)
+async def test_should_say_nothing_was_found_when_nobody_nearby_sells_the_commodity(
+    edceleste,
+):
+    with allure.step("Given outside lookups are allowed in the settings"):
+        edceleste.allow_external_apis()
+
+    with allure.step(
+        "And the only tritium seller is 25 light years from Sol and a station in "
+        "Sol has none left"
+    ):
+        one_day_ago = spansh_time_days_ago(1)
+        fake_spansh = edceleste.use_fake_spansh()
+        fake_spansh.stations_around["Sol"] = [
+            market_station("Sold Out", 0.0, [traded_commodity("Tritium")], one_day_ago),
+            market_station(
+                "Distant Seller",
+                25.0,
+                [traded_commodity("Tritium", buy_price=41000, supply=8000)],
+                one_day_ago,
+            ),
+        ]
+
+    with allure.step(
+        "And the LLM searches for tritium to buy within 10 light years of Sol and "
+        "repeats what the tool answers"
+    ):
+        edceleste.use_scripted_model(
+            call_tools_then_tell_what_they_answered(
+                [
+                    (
+                        "find_stations",
+                        '{"from_system": "Sol", "max_distance_ly": 10, '
+                        '"commodity": {"name": "Tritium", "action": "buy"}}',
+                    )
+                ]
+            )
+        )
+
+    async with edceleste.run_app() as pilot:
+        await edceleste.boot_to_dashboard(pilot, step_keyword="And")
+
+        with allure.step("When the Commander asks for tritium within 10 light years"):
+            await ask_and_wait_for_celestes_reply(
+                edceleste, pilot, "Can I buy tritium within 10 light years?"
+            )
+
+        with allure.step("Then COMMS shows an empty list of stations"):
+            answer = json.loads(celestes_last_reply(pilot.app))
+            assert answer == {"from_system": "Sol", "stations": []}
+
+        with allure.step("And Spansh was asked to look only within 10 light years"):
+            assert len(fake_spansh.requests) == 1
+            body = fake_spansh.sent_bodies()[0]
+            assert float(body["filters"]["distance"]["max"]) == 10
+
+
+@allure.title(
+    "A commodity that does not exist makes Celeste say she does not know it and "
+    "give close names"
+)
+async def test_should_say_an_unknown_commodity_is_unknown_and_give_close_names(
+    edceleste,
+):
+    with allure.step("Given outside lookups are allowed in the settings"):
+        edceleste.allow_external_apis()
+
+    with allure.step("And Spansh knows a station around Sol selling tritium"):
+        fake_spansh = edceleste.use_fake_spansh()
+        fake_spansh.stations_around["Sol"] = [
+            market_station(
+                "Fuel Port",
+                0.0,
+                [traded_commodity("Tritium", buy_price=41000, supply=8000)],
+                spansh_time_days_ago(1),
+            )
+        ]
+
+    with allure.step(
+        "And the LLM searches for a commodity named Tritum to buy and repeats what "
+        "the tool answers"
+    ):
+        edceleste.use_scripted_model(
+            call_tools_then_tell_what_they_answered(
+                [
+                    (
+                        "find_stations",
+                        '{"from_system": "Sol", '
+                        '"commodity": {"name": "Tritum", "action": "buy"}}',
+                    )
+                ]
+            )
+        )
+
+    async with edceleste.run_app() as pilot:
+        await edceleste.boot_to_dashboard(pilot, step_keyword="And")
+
+        with allure.step("When the Commander asks where to buy Tritum"):
+            await ask_and_wait_for_celestes_reply(
+                edceleste, pilot, "Where can I buy Tritum?"
+            )
+
+        with allure.step("Then COMMS says the commodity Tritum is unknown"):
+            reply = celestes_last_reply(pilot.app)
+            assert "Unknown commodity: 'Tritum'" in reply
+
+        with allure.step("And COMMS names Tritium as a close name"):
+            assert "closest: Tritium" in reply
+
+        with allure.step("And COMMS does not list every commodity"):
+            assert "Known " not in reply
+            assert "H.E. Suits" not in reply
+
+        with allure.step("And Spansh was not asked anything"):
+            assert fake_spansh.requests == []
