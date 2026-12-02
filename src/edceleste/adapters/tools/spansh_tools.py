@@ -1,13 +1,14 @@
 import difflib
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 from pydantic import BaseModel, Field
 from edceleste.adapters.tools.external_lookup import (
     run_lookup_if_enabled_or_return_error,
 )
+from edceleste.adapters.tools.spansh_commodity_names import KNOWN_COMMODITIES
 from edceleste.adapters.tools.tool_register import ToolRegister as tr
 from edceleste.protocols.game_state_protocol import GameStateProtocol
 from edceleste.services.settings_service import SettingsService
@@ -24,6 +25,8 @@ MAX_SYSTEMS_SHOWN = 10
 # More than MAX_SYSTEMS_SHOWN, because junk entries are dropped after the search.
 SYSTEMS_ASKED_FOR = 20
 FLEET_CARRIER_TYPE = "Drake-Class Carrier"
+# Spansh wants both ends of a number range.
+NO_UPPER_LIMIT = 999999999
 # Lower-case names of systems that only hold junk entries. Their stations are
 # dropped from the answer.
 JUNK_SYSTEM_NAMES = {"test"}
@@ -301,6 +304,25 @@ class ModuleQuery(BaseModel):
     )
 
 
+class CommodityQuery(BaseModel):
+    """One commodity the pilot wants to trade. "buy" means the pilot buys and
+    the station sells, "sell" means the pilot sells and the station buys.
+    min_amount is the smallest supply (to buy) or demand (to sell) a station
+    must have."""
+
+    name: str = Field(
+        description='Commodity name as the game spells it, e.g. "Tritium"'
+    )
+    action: Literal["buy", "sell"] = Field(
+        description='"buy" when the pilot buys it, "sell" when the pilot sells it'
+    )
+    min_amount: int = Field(
+        default=1,
+        ge=1,
+        description="Smallest supply (to buy) or demand (to sell) in tons",
+    )
+
+
 class SpanshTools:
     def __init__(
         self,
@@ -321,18 +343,23 @@ class SpanshTools:
         services: list[str],
         modules: list[ModuleQuery],
         ships: list[str],
+        commodity: CommodityQuery | None,
     ) -> dict[str, Any]:
         """One search at the Spansh station search (see
         _post_search_to_spansh for the network part and the errors). Sends only
-        the system name, the radius and the names of services, modules and
-        ships: stations nearest first, fleet carriers excluded, every service,
-        module and ship required (one filter entry each). A module entry has a
-        class or a rating only when the ModuleQuery has one. Asks for
-        STATIONS_ASKED_FOR stations, more than the pilot gets, because the
-        caller drops junk systems afterwards.
+        the system name, the radius, the names of services, modules, ships and
+        the commodity, and the smallest amount of the commodity. Fleet carriers
+        are excluded and every service, module and ship is required (one filter
+        entry each). A module entry has a class or a rating only when the
+        ModuleQuery has one. Without a commodity the stations come nearest
+        first. With a commodity they come best price first within the radius:
+        to buy, only stations with that supply and a price of at least 1,
+        cheapest first; to sell, only stations with that demand, best paid
+        first. Asks for STATIONS_ASKED_FOR stations, more than the pilot gets,
+        because the caller drops junk systems afterwards.
         Returns the JSON answer of Spansh as it is: "reference" (with the name
         of the searched system as Spansh spells it) and "results" (the
-        stations, nearest first, an empty list when none is in range)."""
+        stations in the order above, an empty list when none matches)."""
         filters: dict[str, Any] = {
             "distance": {"min": "0", "max": str(max_distance_ly)},
             "type": {"value": [FLEET_CARRIER_TYPE], "logic": "NOT"},
@@ -350,9 +377,40 @@ class SpanshTools:
                 filters["modules"].append(module_filter)
         if ships:
             filters["ships"] = [{"name": {"value": [ship]}} for ship in ships]
+        sort: list[dict[str, Any]] = [{"distance": {"direction": "asc"}}]
+        if commodity:
+            if commodity.action == "buy":
+                amount_field = "supply"
+                price_sort_field = "market_buy_price"
+                price_sort_direction = "asc"
+            else:
+                amount_field = "demand"
+                price_sort_field = "market_sell_price"
+                price_sort_direction = "desc"
+            market_filter: dict[str, Any] = {
+                "name": commodity.name,
+                amount_field: {
+                    "value": [commodity.min_amount, NO_UPPER_LIMIT],
+                    "comparison": "<=>",
+                },
+            }
+            # Without it stations that only list the item without selling it come first.
+            if commodity.action == "buy":
+                market_filter["buy_price"] = {
+                    "value": [1, NO_UPPER_LIMIT],
+                    "comparison": "<=>",
+                }
+            filters["market"] = [market_filter]
+            sort = [
+                {
+                    price_sort_field: [
+                        {"name": commodity.name, "direction": price_sort_direction}
+                    ]
+                }
+            ]
         body = {
             "filters": filters,
-            "sort": [{"distance": {"direction": "asc"}}],
+            "sort": sort,
             "size": STATIONS_ASKED_FOR,
             "page": 0,
             "reference_system": from_system,
@@ -438,15 +496,21 @@ class SpanshTools:
 
     @staticmethod
     def _spell_names_or_raise_if_unknown(
-        names: list[str], known_names: list[str], kind: str
+        names: list[str],
+        known_names: list[str],
+        kind: str,
+        list_all_known_names: bool = True,
     ) -> list[str]:
         """Gives every name back as Spansh spells it (one of known_names), in
         the same order, so "repair" works as "Repair" (the match ignores letter
         case, a typo is not corrected). An empty list gives an empty list.
-        kind ("service", "module" or "ship") only goes into the error text.
+        kind ("service", "module", "ship" or "commodity") only goes into the
+        error text.
         Raises ValueError naming every name Spansh does not have, each with up
-        to 3 closest known names, followed by all known names, so the LLM can
-        pick one. Nothing is sent to the network."""
+        to 3 closest known names, so the LLM can pick one. With
+        list_all_known_names all known names follow; pass False for a long list,
+        the error text stays in the conversation history. Nothing is sent to the
+        network."""
         known_by_lowercase_name = {name.lower(): name for name in known_names}
         spelled = []
         problems = []
@@ -462,11 +526,31 @@ class SpanshTools:
                 else f"'{name}'"
             )
         if problems:
-            raise ValueError(
-                f"Unknown {kind}: {'; '.join(problems)}. "
-                f"Known {kind}s: {', '.join(known_names)}."
-            )
+            error_text = f"Unknown {kind}: {'; '.join(problems)}."
+            if list_all_known_names:
+                error_text += f" Known {kind}s: {', '.join(known_names)}."
+            raise ValueError(error_text)
         return spelled
+
+    @classmethod
+    def _spell_commodity_or_raise_if_unknown(
+        cls, commodity: CommodityQuery | None
+    ) -> CommodityQuery | None:
+        """Gives a new CommodityQuery copy with the name as Spansh spells it
+        (the match ignores letter case), the given object is not changed. None
+        (no commodity asked) gives None.
+        Raises ValueError for a name that is not in KNOWN_COMMODITIES. The
+        error text holds up to 3 closest commodities, never the whole list.
+        Nothing is sent to the network."""
+        if commodity is None:
+            return None
+        spelled_names = cls._spell_names_or_raise_if_unknown(
+            [commodity.name],
+            KNOWN_COMMODITIES,
+            "commodity",
+            list_all_known_names=False,
+        )
+        return commodity.model_copy(update={"name": spelled_names[0]})
 
     @classmethod
     def _spell_modules_or_raise_if_unknown(
@@ -524,6 +608,39 @@ class SpanshTools:
         return all(ship in sold_ship_names for ship in ships)
 
     @staticmethod
+    def _pick_commodity_price_and_amount_or_none_if_not_listed(
+        station: dict[str, Any], commodity: CommodityQuery
+    ) -> dict[str, Any] | None:
+        """Reads the entry of the commodity from the station's "market" list
+        (entries with "commodity", "buy_price", "sell_price", "supply" and
+        "demand"). The name is compared exactly, so it must already be spelled
+        like Spansh. min_amount and the price are not checked here, the search
+        filter is trusted for them.
+        Returns "price" (credits per ton the pilot pays when buying, or gets
+        when selling), "supply" (to buy) or "demand" (to sell), and
+        "market_data_age_days" (see _days_since_spansh_update, from the
+        station's market_updated_at; None when the station has no such time).
+        Returns None when the station's market does not list the commodity,
+        also when the list is missing.
+        Raises KeyError when a market entry lacks one of the read fields, and
+        ValueError when market_updated_at cannot be read as a time."""
+        for entry in station.get("market") or []:
+            if entry["commodity"] != commodity.name:
+                continue
+            if commodity.action == "buy":
+                market_fields = {"price": entry["buy_price"], "supply": entry["supply"]}
+            else:
+                market_fields = {
+                    "price": entry["sell_price"],
+                    "demand": entry["demand"],
+                }
+            market_fields["market_data_age_days"] = (
+                SpanshTools._days_since_spansh_update(station.get("market_updated_at"))
+            )
+            return market_fields
+        return None
+
+    @staticmethod
     def _days_since_spansh_update(spansh_time: str | None) -> int | None:
         """Tells how old a piece of Spansh data is: the time from spansh_time
         (UTC, written like "2026-11-26T11:13:33Z") to now, as whole days
@@ -539,7 +656,7 @@ class SpanshTools:
     @tr.register_tool(
         name="find_stations",
         readable_name="Find Stations",
-        param_name="from_system, max_distance_ly, services, modules, ships",
+        param_name="from_system, max_distance_ly, services, modules, ships, commodity",
     )
     @run_lookup_if_enabled_or_return_error("Spansh")
     async def find_stations(
@@ -549,15 +666,16 @@ class SpanshTools:
         services: list[str] | None = None,
         modules: list[ModuleQuery] | None = None,
         ships: list[str] | None = None,
+        commodity: CommodityQuery | None = None,
     ) -> dict[str, Any]:
-        """Find the nearest stations in the galaxy around a star system, from
-        outside data: use it for "where is the nearest Material Trader",
-        "where can I repair and refuel", "where can I buy a 5A frame shift
-        drive", "which station sells an Anaconda" and similar. Leave
-        from_system empty to search around the system the pilot is in now.
-        max_distance_ly is the search radius in light years. A station must
-        have everything asked in services, modules and ships together; leave
-        all three empty to list any stations.
+        """Find stations in the galaxy around a star system, from outside
+        data: use it for "where is the nearest Material Trader", "where can I
+        repair and refuel", "where can I buy a 5A frame shift drive", "which
+        station sells an Anaconda", "where can I buy tritium", "where do I sell
+        gold" and similar. Leave from_system empty to search around the system
+        the pilot is in now. max_distance_ly is the search radius in light
+        years. A station must have everything asked in services, modules, ships
+        and commodity together; leave them all empty to list any stations.
         services is a list of service names, for example ["Repair",
         "Refuel"], ["Material Trader"], ["Interstellar Factors Contact"],
         ["Technology Broker"] or ["Black Market"].
@@ -568,21 +686,31 @@ class SpanshTools:
         Drive", "class": 5, "rating": "A"}, {"name": "Thrusters", "class": 4,
         "rating": "D"}].
         ships is a list of ship names to buy, for example ["Anaconda"].
+        commodity is one commodity to trade, with name (as the game spells it,
+        for example "Tritium", "Gold", "Void Opal"), action ("buy" when the
+        pilot buys it, "sell" when the pilot sells it) and optional min_amount
+        (the smallest supply or demand in tons, for example the cargo the pilot
+        wants to sell).
         Answers with a dict of "from_system" (as Spansh spells it) and
-        "stations": at most the 5 nearest stations (fleet carriers and the
-        junk system "Test" left out), nearest first: name, system,
-        distance_ly, distance_from_arrival_ls, type, for a Material Trader
-        material_trader_kind (Raw, Encoded or Manufactured), when modules
-        were asked outfitting_data_age_days and when ships were asked
-        shipyard_data_age_days (how many days ago the outfitting or the
-        shipyard of the station was last seen, null when unknown; old data
-        is shown, tell the pilot its age). The list can be shorter than 5
-        even when more stations are in range, because only the 20 nearest
-        matches are fetched before the checks. An empty stations list means nothing
-        was found within the radius, which is not an error. Answers with an error text
-        when lookups are switched off, the current system is not known yet,
-        the system, a service, a module or a ship is unknown (the error gives
-        the closest known names), or Spansh does not answer."""
+        "stations": at most 5 stations (fleet carriers and the junk system
+        "Test" left out). Without a commodity they are the nearest ones,
+        nearest first. With a commodity they are the best priced ones within
+        the radius: cheapest first to buy, best paid first to sell. Each has
+        name, system, distance_ly, distance_from_arrival_ls, type, for a
+        Material Trader material_trader_kind (Raw, Encoded or Manufactured),
+        with a commodity price (credits per ton), supply (to buy) or demand (to
+        sell) and market_data_age_days, when modules were asked
+        outfitting_data_age_days and when ships were asked
+        shipyard_data_age_days. The ages say how many days ago the market, the
+        outfitting or the shipyard of the station was last seen, null when
+        unknown; old data is shown, tell the pilot its age. The list can be
+        shorter than 5 even when more stations match, because only the first 20
+        matches are fetched before the checks. An empty stations list means
+        nothing was found within the radius, which is not an error. Answers
+        with an error text when lookups are switched off, the current system is
+        not known yet, the system, a service, a module, a ship or a commodity
+        is unknown (the error gives the closest known names), or Spansh does not
+        answer."""
         system_name = self._name_or_current_system(from_system)
         spelled_services = self._spell_names_or_raise_if_unknown(
             services or [], KNOWN_SERVICES, "service"
@@ -591,12 +719,14 @@ class SpanshTools:
         spelled_ships = self._spell_names_or_raise_if_unknown(
             ships or [], KNOWN_SHIPS, "ship"
         )
+        spelled_commodity = self._spell_commodity_or_raise_if_unknown(commodity)
         answer = await self._fetch_raw_station_search_answer(
             system_name,
             max_distance_ly,
             spelled_services,
             spelled_modules,
             spelled_ships,
+            spelled_commodity,
         )
         stations = []
         for station in answer["results"]:
@@ -607,6 +737,15 @@ class SpanshTools:
             ):
                 continue
             shortened = self._pick_station_fields_for_pilot(station)
+            if spelled_commodity:
+                market_fields = (
+                    self._pick_commodity_price_and_amount_or_none_if_not_listed(
+                        station, spelled_commodity
+                    )
+                )
+                if market_fields is None:
+                    continue
+                shortened.update(market_fields)
             if spelled_modules:
                 shortened["outfitting_data_age_days"] = self._days_since_spansh_update(
                     station.get("outfitting_updated_at")
@@ -678,18 +817,20 @@ class SpanshTools:
         distance_ly (distance rounded to two decimals) and
         distance_from_arrival_ls (distance_to_arrival rounded to whole light
         seconds, 0 when Spansh does not know it). The services and everything
-        else are dropped (find_stations adds the data age keys itself).
+        else are dropped (find_stations adds the market keys and the data age
+        keys itself).
         material_trader_kind is the station's material_trader field (Raw,
         Encoded or Manufactured) and is there only when that field is not
         empty; for other stations the key is missing, not None.
-        Raises KeyError when Spansh leaves out name, system_name, distance or
-        type."""
+        type is None when Spansh does not know it (seen for old surface
+        settlements in market searches).
+        Raises KeyError when Spansh leaves out name, system_name or distance."""
         shortened = {
             "name": station["name"],
             "system": station["system_name"],
             "distance_ly": round(station["distance"], 2),
             "distance_from_arrival_ls": round(station.get("distance_to_arrival") or 0),
-            "type": station["type"],
+            "type": station.get("type"),
         }
         if station.get("material_trader"):
             shortened["material_trader_kind"] = station["material_trader"]

@@ -5,9 +5,14 @@ from typing import Any
 from unittest.mock import Mock
 
 import httpx
+from pydantic import ValidationError
 from pydantic_ai import Tool
 
-from edceleste.adapters.tools.spansh_tools import ModuleQuery, SpanshTools
+from edceleste.adapters.tools.spansh_tools import (
+    CommodityQuery,
+    ModuleQuery,
+    SpanshTools,
+)
 from edceleste.protocols.game_state_protocol import GameStateProtocol
 from edceleste.services.models.settings_model import ExternalApisModel, SettingsModel
 from edceleste.services.settings_service import SettingsService
@@ -68,6 +73,31 @@ def make_sold_module(name: str, module_class: int, rating: str) -> dict[str, Any
         "rating": rating,
         "category": "standard",
         "ed_symbol": "Int_Some_Module",
+    }
+
+
+def make_commodity_query(name: str, action: str, min_amount: int = 1) -> CommodityQuery:
+    """A commodity as the LLM asks for it."""
+    return CommodityQuery.model_validate(
+        {"name": name, "action": action, "min_amount": min_amount}
+    )
+
+
+def make_market_entry(
+    commodity: str,
+    buy_price: int = 0,
+    sell_price: int = 0,
+    supply: int = 0,
+    demand: int = 0,
+) -> dict[str, Any]:
+    """A commodity as Spansh lists it in the "market" list of a station."""
+    return {
+        "commodity": commodity,
+        "category": "Metals",
+        "buy_price": buy_price,
+        "sell_price": sell_price,
+        "supply": supply,
+        "demand": demand,
     }
 
 
@@ -668,6 +698,254 @@ class TestSpanshTools(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Unknown ship: 'Anakonda'", result.return_value)
         self.assertIn("closest: Anaconda", result.return_value)
         self.assertEqual(self.sent_requests, [])
+
+    async def test_should_ask_for_sellers_cheapest_first_when_buying(self):
+        await self.tools.find_stations(
+            "Sol", commodity=make_commodity_query("Tritium", "buy")
+        )
+
+        body = self.sent_body()
+        self.assertEqual(
+            body["filters"]["market"],
+            [
+                {
+                    "name": "Tritium",
+                    "supply": {"value": [1, 999999999], "comparison": "<=>"},
+                    "buy_price": {"value": [1, 999999999], "comparison": "<=>"},
+                }
+            ],
+        )
+        self.assertEqual(
+            body["sort"],
+            [{"market_buy_price": [{"name": "Tritium", "direction": "asc"}]}],
+        )
+
+    async def test_should_ask_for_buyers_best_paid_first_when_selling(self):
+        await self.tools.find_stations(
+            "Sol", commodity=make_commodity_query("Gold", "sell")
+        )
+
+        body = self.sent_body()
+        self.assertEqual(
+            body["filters"]["market"],
+            [
+                {
+                    "name": "Gold",
+                    "demand": {"value": [1, 999999999], "comparison": "<=>"},
+                }
+            ],
+        )
+        self.assertEqual(
+            body["sort"],
+            [{"market_sell_price": [{"name": "Gold", "direction": "desc"}]}],
+        )
+
+    async def test_should_send_the_asked_minimum_amount(self):
+        await self.tools.find_stations(
+            "Sol", commodity=make_commodity_query("Gold", "sell", min_amount=500)
+        )
+        await self.tools.find_stations(
+            "Sol", commodity=make_commodity_query("Tritium", "buy", min_amount=700)
+        )
+
+        sell_filter, buy_filter = [
+            json.loads(request.content)["filters"]["market"][0]
+            for request in self.sent_requests
+        ]
+        self.assertEqual(sell_filter["demand"]["value"], [500, 999999999])
+        self.assertEqual(buy_filter["supply"]["value"], [700, 999999999])
+        self.assertEqual(buy_filter["buy_price"]["value"], [1, 999999999])
+
+    async def test_should_leave_market_out_when_no_commodity_asked(self):
+        await self.tools.find_stations("Sol", 50, ["Market"])
+
+        self.assertNotIn("market", self.sent_body()["filters"])
+
+    async def test_should_keep_radius_carrier_and_service_filters_with_a_commodity(
+        self,
+    ):
+        await self.tools.find_stations(
+            "Sol", 30, ["Repair"], commodity=make_commodity_query("Gold", "sell")
+        )
+
+        filters = self.sent_body()["filters"]
+        self.assertEqual(filters["distance"], {"min": "0", "max": "30"})
+        self.assertEqual(
+            filters["type"], {"value": ["Drake-Class Carrier"], "logic": "NOT"}
+        )
+        self.assertEqual(filters["services"], [{"name": "Repair"}])
+        self.assertEqual(filters["market"][0]["name"], "Gold")
+
+    async def test_should_spell_the_commodity_name_like_spansh(self):
+        await self.tools.find_stations(
+            "Sol", commodity=make_commodity_query("h.e. suits", "buy")
+        )
+
+        body = self.sent_body()
+        self.assertEqual(body["filters"]["market"][0]["name"], "H.E. Suits")
+        self.assertEqual(body["sort"][0]["market_buy_price"][0]["name"], "H.E. Suits")
+
+    async def test_should_add_price_supply_and_market_age_when_buying(self):
+        self.found_stations = [
+            make_station(
+                "Fuel Port",
+                market=[
+                    make_market_entry("Gold", buy_price=1, supply=1),
+                    make_market_entry(
+                        "Tritium",
+                        buy_price=46974,
+                        sell_price=46456,
+                        supply=8113,
+                        demand=1,
+                    ),
+                ],
+                market_updated_at=make_spansh_time_days_ago(4),
+            )
+        ]
+
+        result = await self.tools.find_stations(
+            "Sol", commodity=make_commodity_query("Tritium", "buy")
+        )
+
+        station = result.return_value["stations"][0]
+        self.assertEqual(station["price"], 46974)
+        self.assertEqual(station["supply"], 8113)
+        self.assertNotIn("demand", station)
+        self.assertEqual(station["market_data_age_days"], 4)
+
+    async def test_should_add_price_demand_and_market_age_when_selling(self):
+        self.found_stations = [
+            make_station(
+                "Gold Port",
+                market=[
+                    make_market_entry(
+                        "Gold", buy_price=9000, sell_price=67011, supply=5, demand=364
+                    )
+                ],
+                market_updated_at=make_spansh_time_days_ago(12),
+            )
+        ]
+
+        result = await self.tools.find_stations(
+            "Sol", commodity=make_commodity_query("Gold", "sell")
+        )
+
+        station = result.return_value["stations"][0]
+        self.assertEqual(station["price"], 67011)
+        self.assertEqual(station["demand"], 364)
+        self.assertNotIn("supply", station)
+        self.assertEqual(station["market_data_age_days"], 12)
+
+    async def test_should_drop_a_station_whose_market_lacks_the_commodity(self):
+        self.found_stations = [
+            make_station("No Market Port"),
+            make_station(
+                "Other Goods Port", market=[make_market_entry("Silver", demand=10)]
+            ),
+            make_station("Gold Port", market=[make_market_entry("Gold", demand=10)]),
+        ]
+
+        result = await self.tools.find_stations(
+            "Sol", commodity=make_commodity_query("Gold", "sell")
+        )
+
+        self.assertEqual(
+            [station["name"] for station in result.return_value["stations"]],
+            ["Gold Port"],
+        )
+
+    async def test_should_keep_the_price_order_from_spansh(self):
+        self.found_stations = [
+            make_station(
+                f"Port {number}",
+                distance=distance,
+                market=[make_market_entry("Gold", sell_price=price, demand=10)],
+            )
+            for number, (distance, price) in enumerate(
+                [(40, 900), (5, 800), (30, 700), (2, 600), (20, 500), (1, 400)], start=1
+            )
+        ]
+
+        result = await self.tools.find_stations(
+            "Sol", commodity=make_commodity_query("Gold", "sell")
+        )
+
+        self.assertEqual(
+            [station["name"] for station in result.return_value["stations"]],
+            [f"Port {number}" for number in range(1, 6)],
+        )
+
+    async def test_should_add_no_market_fields_without_a_commodity(self):
+        self.found_stations = [
+            make_station(
+                "Gold Port",
+                market=[make_market_entry("Gold", sell_price=67011, demand=364)],
+                market_updated_at=make_spansh_time_days_ago(2),
+            )
+        ]
+
+        result = await self.tools.find_stations("Sol")
+
+        station = result.return_value["stations"][0]
+        for key in ("price", "supply", "demand", "market_data_age_days"):
+            self.assertNotIn(key, station)
+
+    async def test_should_answer_none_as_type_when_spansh_gives_no_type(self):
+        station_without_type = make_station(
+            "Old Silo", market=[make_market_entry("Tritium", buy_price=1, supply=9)]
+        )
+        del station_without_type["type"]
+        self.found_stations = [station_without_type]
+
+        result = await self.tools.find_stations(
+            "Sol", commodity=make_commodity_query("Tritium", "buy")
+        )
+
+        self.assertFalse(result.metadata["is_error"])
+        self.assertIsNone(result.return_value["stations"][0]["type"])
+
+    async def test_should_return_empty_list_when_nobody_trades_the_commodity(self):
+        self.found_stations = []
+
+        result = await self.tools.find_stations(
+            "Sol", 1, commodity=make_commodity_query("Void Opal", "buy")
+        )
+
+        self.assertFalse(result.metadata["is_error"])
+        self.assertEqual(result.return_value["stations"], [])
+
+    async def test_should_suggest_closest_names_for_an_unknown_commodity(self):
+        result = await self.tools.find_stations(
+            "Sol", commodity=make_commodity_query("tritum", "buy")
+        )
+
+        self.assertTrue(result.metadata["is_error"])
+        self.assertIn("Unknown commodity: 'tritum'", result.return_value)
+        self.assertIn("closest: Tritium", result.return_value)
+        self.assertEqual(self.sent_requests, [])
+
+    async def test_should_not_list_all_commodities_for_an_unknown_name(self):
+        result = await self.tools.find_stations(
+            "Sol", commodity=make_commodity_query("qqqq", "buy")
+        )
+
+        self.assertTrue(result.metadata["is_error"])
+        self.assertEqual(result.return_value, "Unknown commodity: 'qqqq'.")
+
+    async def test_should_offer_buy_or_sell_as_the_only_actions_to_the_llm(self):
+        tool = Tool(self.tools.find_stations, name="find_stations")
+        commodity_schema = tool.tool_def.parameters_json_schema["$defs"][
+            "CommodityQuery"
+        ]
+
+        self.assertEqual(
+            commodity_schema["properties"]["action"]["enum"], ["buy", "sell"]
+        )
+        self.assertEqual(commodity_schema["required"], ["name", "action"])
+
+    async def test_should_reject_a_minimum_amount_below_one(self):
+        with self.assertRaises(ValidationError):
+            make_commodity_query("Gold", "sell", min_amount=0)
 
     async def test_find_systems_should_list_system_names_with_rounded_distances(self):
         self.found_systems = [make_system("Sirius", distance=8.58874854460765)]
