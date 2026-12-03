@@ -1,0 +1,1 @@
+WARNING  asyncio:base_events.py:1994 Executing <Task finished name='Task-469525' coro=<TTSServiceTest.test_clone_voice_writes_the_sample_next_to_the_profile() done, defined at /home/runner/work/EDCeleste/EDCeleste/tests/services/test_tts_service.py:1294> result=None created at /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/asyncio/runners.py:100> took 0.426 seconds

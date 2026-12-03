@@ -1,0 +1,1 @@
+{"id":"d5a5b1c9a0f09561831e43ad73f9ecca.d41d8cd98f00b204e9800998ecf8427e","fullName":"tests.e2e.test_boot#test_should_open_the_dashboard_with_an_old_config_that_has_a_user_prompt","name":"An old config.yaml that still has a User Prompt opens the dashboard","status":"passed","testResultsByEnv":{"default":"4c93c9e1015dbd2deb725057ab0fed13"}}
