@@ -12,8 +12,8 @@ from tests.e2e.test_edsm_system_lookup import (
     LOOKUPS_DISABLED,
     call_tools_then_tell_what_they_answered,
     celestes_last_reply,
+    jump_into_sol_and_wait_for_the_dashboard,
 )
-from tests.e2e.test_journal_to_dashboard_stats import label_text
 
 pytestmark = [pytest.mark.anyio, allure.feature("Station search")]
 
@@ -150,13 +150,7 @@ async def test_should_find_the_nearest_material_trader_with_its_kind_of_material
         await edceleste.boot_to_dashboard(pilot, step_keyword="And")
 
         with allure.step("And the Commander is in the Sol system"):
-            edceleste.append_fsd_jumps_to_systems(["Sol"])
-            edceleste.write_status_file()
-            await edceleste.wait_until(
-                pilot,
-                lambda: label_text(pilot.app, "#navigation-system") == "Sol",
-                "Sol as the current system on the dashboard",
-            )
+            await jump_into_sol_and_wait_for_the_dashboard(edceleste, pilot)
 
         with allure.step(
             "When the Commander asks where the nearest Material Trader is"
@@ -223,13 +217,7 @@ async def test_should_find_a_service_around_a_named_system(edceleste):
         await edceleste.boot_to_dashboard(pilot, step_keyword="And")
 
         with allure.step("And the Commander is in the Sol system, far from Colonia"):
-            edceleste.append_fsd_jumps_to_systems(["Sol"])
-            edceleste.write_status_file()
-            await edceleste.wait_until(
-                pilot,
-                lambda: label_text(pilot.app, "#navigation-system") == "Sol",
-                "Sol as the current system on the dashboard",
-            )
+            await jump_into_sol_and_wait_for_the_dashboard(edceleste, pilot)
 
         with allure.step(
             "When the Commander asks for Interstellar Factors near Colonia"
@@ -1082,13 +1070,7 @@ async def test_should_list_tritium_sellers_near_here_cheapest_first(edceleste):
         await edceleste.boot_to_dashboard(pilot, step_keyword="And")
 
         with allure.step("And the Commander is in the Sol system"):
-            edceleste.append_fsd_jumps_to_systems(["Sol"])
-            edceleste.write_status_file()
-            await edceleste.wait_until(
-                pilot,
-                lambda: label_text(pilot.app, "#navigation-system") == "Sol",
-                "Sol as the current system on the dashboard",
-            )
+            await jump_into_sol_and_wait_for_the_dashboard(edceleste, pilot)
 
         with allure.step("When the Commander asks where to buy tritium near here"):
             await ask_and_wait_for_celestes_reply(
