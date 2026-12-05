@@ -16,9 +16,13 @@ from edceleste.projection.event_projections.player_projection import PlayerProje
 from edceleste.projection.event_projections.projection import Projection
 from edceleste.projection.event_projections.route_projection import RouteProjection
 from edceleste.projection.event_projections.ship_projection import ShipProjection
+from edceleste.projection.event_projections.system_factions_projection import (
+    SystemFactionsProjection,
+)
 from edceleste.services.event_bus import EventBus
 from edceleste.services.models.game_events import (
     DockedEvent,
+    FSDJumpEvent,
     GameEvent,
     LocationEvent,
     MarketEvent,
@@ -31,6 +35,7 @@ from edceleste.services.models.startup_loading_finished_event import (
     StartupLoadingFinishedEvent,
 )
 from edceleste.services.models.market_stats import MarketSnapshot
+from edceleste.services.models.system_factions import SystemFactionsSnapshot
 from edceleste.services.models.game_stats import (
     FlightDriveStats,
     GameStatsSnapshot,
@@ -47,6 +52,8 @@ class GameStateService:
     # left out - it arrives every second and would rebuild the whole commodity
     # table that often, losing the scroll position while the player reads it.
     MARKET_CARD_EVENTS = (MarketEvent, DockedEvent, UndockedEvent, LocationEvent)
+    # Only these two carry the factions of a system.
+    SYSTEM_CARD_EVENTS = (FSDJumpEvent, LocationEvent)
 
     def __init__(self, event_bus: EventBus) -> None:
         """Builds one of every projection, all empty, and subscribes to the
@@ -70,6 +77,9 @@ class GameStateService:
         self.__market_queue_watchers: list[
             asyncio.Queue[GameEvent | StartupLoadingFinishedEvent]
         ] = []
+        self.__system_queue_watchers: list[
+            asyncio.Queue[GameEvent | StartupLoadingFinishedEvent]
+        ] = []
 
         event_bus.subscribe(GameEvent, self.process_event)
         event_bus.subscribe(
@@ -87,6 +97,7 @@ class GameStateService:
         self.__ship_projection = ShipProjection()
         self.__loadout_projection = LoadoutProjection()
         self.__market_projection = MarketProjection()
+        self.__system_factions_projection = SystemFactionsProjection()
         # The order of the parts in the game state text. "Who and where" first,
         # it is the context for everything else.
         self.__projections: list[Projection] = [
@@ -99,6 +110,7 @@ class GameStateService:
             ModulesProjection(),
             CargoProjection(),
             self.__market_projection,
+            self.__system_factions_projection,
         ]
 
     async def forget_old_game_session(self, _event: NewGameSessionEvent) -> None:
@@ -128,7 +140,8 @@ class GameStateService:
         3. Wakes up the UI streams that wait on it:
            - journal events -> stream_journal_events,
            - side file events (Status.json, Market.json) -> stream_game_stats,
-           - market card events -> stream_market.
+           - market card events -> stream_market,
+           - system card events -> stream_system_factions.
         4. Rebuilds the game state text from all projections.
         5. Publishes GameStateChangedEvent with that text, so LLMService has it
            for the next prompt.
@@ -155,6 +168,10 @@ class GameStateService:
             for market_watcher in self.__market_queue_watchers:
                 market_watcher.put_nowait(event)
 
+        if isinstance(event, self.SYSTEM_CARD_EVENTS):
+            for system_watcher in self.__system_queue_watchers:
+                system_watcher.put_nowait(event)
+
         await self.__rebuild_game_state_text_and_publish_it()
 
     async def publish_game_state_after_startup_loading(
@@ -166,8 +183,9 @@ class GameStateService:
         The projections already hold that state, but nobody was told, because
         process_event stays silent during the loading. Returns nothing.
 
-        1. Wakes up the stats stream and the market stream once, so a dashboard
-           that opened before the loading ended draws the loaded state.
+        1. Wakes up the stats stream, the market stream and the system
+           factions stream once, so a dashboard that opened before the loading
+           ended draws the loaded state.
            finished_event is only the item put in their queues, its content
            is not used.
         2. Rebuilds the game state text and publishes GameStateChangedEvent,
@@ -182,7 +200,11 @@ class GameStateService:
         if not self.__has_loaded_any_event:
             return
 
-        for watcher in self.__status_queue_watchers + self.__market_queue_watchers:
+        for watcher in (
+            self.__status_queue_watchers
+            + self.__market_queue_watchers
+            + self.__system_queue_watchers
+        ):
             watcher.put_nowait(finished_event)
 
         await self.__rebuild_game_state_text_and_publish_it()
@@ -367,3 +389,42 @@ class GameStateService:
                 yield self.__build_market_snapshot()
         finally:
             self.__market_queue_watchers.remove(queue)
+
+    def __build_system_factions_snapshot(self) -> SystemFactionsSnapshot:
+        """A new frozen SystemFactionsSnapshot with what the system factions
+        projection knows now: is_system_known, allegiance, government,
+        population, name of the controlling faction and the factions, not
+        sorted. Later events do not change it. Before the first FSDJump or
+        Location (also right after a new game session) is_system_known is False
+        and the rest is "", 0 or empty. A known system with no factions is
+        unpopulated."""
+        system = self.__system_factions_projection
+        return SystemFactionsSnapshot(
+            is_system_known=system.is_system_known,
+            allegiance=system.allegiance,
+            government=system.government,
+            population=system.population,
+            controlling_faction_name=system.controlling_faction_name,
+            factions=tuple(system.factions),
+        )
+
+    async def stream_system_factions(
+        self,
+    ) -> AsyncGenerator[SystemFactionsSnapshot, None]:
+        """Never ends on its own. Yields the factions of the current system
+        right away, then a fresh snapshot only after a live FSDJump or Location,
+        and once when a startup loading ends. While no system is known yet, the
+        snapshot has is_system_known False and no factions.
+
+        Every caller gets its own queue, removed again when the caller stops
+        iterating.
+        """
+        queue: asyncio.Queue = asyncio.Queue()
+        self.__system_queue_watchers.append(queue)
+        try:
+            yield self.__build_system_factions_snapshot()
+            while True:
+                await queue.get()
+                yield self.__build_system_factions_snapshot()
+        finally:
+            self.__system_queue_watchers.remove(queue)

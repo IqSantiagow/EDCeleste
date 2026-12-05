@@ -11,10 +11,15 @@ from edceleste.ui.screens.dashboard.view_models.journal_log_view_model import (
 from edceleste.ui.screens.dashboard.widgets.ship_log.ship_log_tabs import (
     SHIP_LOG_TAB_LOG,
     SHIP_LOG_TAB_STATION,
+    SHIP_LOG_TAB_SYSTEM,
+    SHIP_LOG_TABS_CLASS,
     compose_placeholder_tab_panes,
 )
 from edceleste.ui.screens.dashboard.widgets.ship_log.widget_station_market import (
     WidgetStationMarket,
+)
+from edceleste.ui.screens.dashboard.widgets.ship_log.widget_system_card import (
+    WidgetSystemCard,
 )
 from edceleste.ui.screens.dashboard.widgets.ship_log.widget_ship_log_extended_row import (  # noqa: E501
     WidgetShipLogExtendedRow,
@@ -45,7 +50,7 @@ class WidgetShipLogExtendedPanel(Widget):
         self.active_filter = FILTER_ALL
 
     def compose(self) -> ComposeResult:
-        with TabbedContent(initial=SHIP_LOG_TAB_LOG):
+        with TabbedContent(initial=SHIP_LOG_TAB_LOG, classes=SHIP_LOG_TABS_CLASS):
             with TabPane("LOG", id=SHIP_LOG_TAB_LOG):
                 yield WidgetShipLogFilterBar()
                 with HorizontalGroup(classes="ship-log-header-row"):
@@ -57,7 +62,10 @@ class WidgetShipLogExtendedPanel(Widget):
                 yield Rule(classes="ship-log-header-divider")
                 yield VerticalScroll(id=SCROLL_ID)
             yield from compose_placeholder_tab_panes(
-                {SHIP_LOG_TAB_STATION: WidgetStationMarket()}
+                {
+                    SHIP_LOG_TAB_STATION: WidgetStationMarket(),
+                    SHIP_LOG_TAB_SYSTEM: WidgetSystemCard(),
+                }
             )
 
     def on_mount(self) -> None:

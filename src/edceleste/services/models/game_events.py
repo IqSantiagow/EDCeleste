@@ -181,7 +181,8 @@ class LocationEvent(GameEvent):
     StarSystem: str
     SystemAddress: int
     StarPos: list[float]
-    DistFromStarLS: float
+    # Some docked Location lines of the game come without it.
+    DistFromStarLS: Optional[float] = None
     Docked: bool
     StationName: Optional[str] = None
     StationType: Optional[str] = None

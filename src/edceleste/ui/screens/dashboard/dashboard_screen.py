@@ -13,6 +13,7 @@ from edceleste.ui.screens.dashboard.widgets.comms.widget_comms_input import (
 )
 from edceleste.ui.screens.dashboard.widgets.ship_log.ship_log_tabs import (
     ALWAYS_EXPANDED_TABS,
+    SHIP_LOG_TABS_CLASS,
     SHIP_LOG_CARD_KEYS,
     SHIP_LOG_TAB_LOG_KEY,
 )
@@ -36,6 +37,8 @@ from edceleste.ui.screens.dashboard.view_models.comms_message_view_model import 
 )
 
 logger = logging.getLogger(__name__)
+
+WIDE_SHIP_LOG_TABS = f"#ship-log-wide TabbedContent.{SHIP_LOG_TABS_CLASS}"
 
 
 class DashboardScreen(Screen):
@@ -126,19 +129,20 @@ class DashboardScreen(Screen):
     def handle_ship_log_tab_activated(self, event: TabbedContent.TabActivated) -> None:
         """Runs when a tab is picked in either ship log panel.
 
-        1. A tab with no id is ignored.
-        2. Switches every TabbedContent on the screen to the same tab, so the
-           wide and the rail panel always show the same card.
+        1. A tab with no id is ignored, and so is a sub-tab inside a card: only
+           a TabbedContent with SHIP_LOG_TABS_CLASS holds cards.
+        2. Switches both ship log TabbedContents to the same tab, so the wide
+           and the rail panel always show the same card.
         3. Expands the log (the "-ship-log-expanded" class on the grid) when
            the card is in ALWAYS_EXPANDED_TABS. It never collapses the log: a
            card opened by key or click stays in the mode the pilot is in, and
            only ^e collapses it.
         """
         tab_id = event.pane.id
-        if not tab_id:
+        if not tab_id or not event.tabbed_content.has_class(SHIP_LOG_TABS_CLASS):
             return
 
-        for tabs in self.query(TabbedContent):
+        for tabs in self.query(TabbedContent).filter(f".{SHIP_LOG_TABS_CLASS}"):
             if tabs.active != tab_id:
                 tabs.active = tab_id
 
@@ -148,7 +152,7 @@ class DashboardScreen(Screen):
             self.query_one("#app-container", Grid).add_class("-ship-log-expanded")
 
     def action_open_ship_log_card(self, tab_id: str) -> None:
-        self.query_one("#ship-log-wide TabbedContent", TabbedContent).active = tab_id
+        self.query_one(WIDE_SHIP_LOG_TABS, TabbedContent).active = tab_id
 
     def action_toggle_ship_log_expanded(self) -> None:
         if self.active_ship_log_tab() in ALWAYS_EXPANDED_TABS:
@@ -158,7 +162,7 @@ class DashboardScreen(Screen):
     def active_ship_log_tab(self) -> str:
         """Id of the open card, read from the wide panel. Both panels always
         show the same card (see handle_ship_log_tab_activated)."""
-        return self.query_one("#ship-log-wide TabbedContent", TabbedContent).active
+        return self.query_one(WIDE_SHIP_LOG_TABS, TabbedContent).active
 
     @work
     async def show_journal_entries_in_ship_log(self) -> None:

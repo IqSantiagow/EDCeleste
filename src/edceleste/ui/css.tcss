@@ -607,6 +607,116 @@ WidgetStationMarket {
 }
 
 /* ============================================================
+   Dashboard: system card (WidgetSystemCard)
+   ============================================================ */
+WidgetSystemCard {
+    height: 1fr;
+}
+
+#system-card-header {
+    height: 1;
+    padding: 0 0 0 1;
+    color: $primary;
+    text-style: bold;
+}
+
+#system-card-table-header,
+WidgetFactionRow {
+    height: 1;
+    width: 1fr;
+    padding: 0 0 0 1;
+}
+
+#system-card-table-header {
+    margin: 0 0 1 0;
+    color: $font-muted-color;
+}
+
+#system-card-scroll {
+    height: 1fr;
+}
+
+WidgetFactionRow.zebra-row {
+    background: $panel;
+}
+
+WidgetSystemCard .faction-name,
+WidgetSystemCard .faction-government,
+WidgetSystemCard .faction-allegiance,
+WidgetSystemCard .faction-state,
+WidgetSystemCard .faction-happiness {
+    padding: 0 1 0 0;
+    text-wrap: nowrap;
+    text-overflow: ellipsis;
+}
+
+WidgetSystemCard .faction-name {
+    width: 40;
+}
+
+WidgetSystemCard .faction-government,
+WidgetSystemCard .faction-allegiance {
+    width: 17;
+}
+
+WidgetSystemCard .faction-influence-heading {
+    width: 29;
+}
+
+WidgetSystemCard .faction-influence-bar {
+    width: 20;
+}
+
+WidgetSystemCard .faction-influence-bar Bar {
+    width: 1fr;
+}
+
+WidgetSystemCard .faction-influence-bar Bar > .bar--bar,
+WidgetSystemCard .faction-influence-bar Bar > .bar--complete {
+    color: $primary;
+    background: $surface;
+}
+
+WidgetSystemCard .faction-influence {
+    width: 9;
+    padding: 0 2 0 1;
+    text-align: right;
+}
+
+WidgetSystemCard .faction-state {
+    width: 1fr;
+}
+
+WidgetSystemCard .faction-happiness {
+    width: 13;
+}
+
+WidgetSystemCard .faction-reputation {
+    width: 8;
+    padding: 0 1 0 0;
+    text-align: right;
+}
+
+WidgetFactionRow .faction-name {
+    color: $secondary;
+}
+
+WidgetFactionRow.-controlling .faction-name {
+    color: $primary;
+    text-style: bold;
+}
+
+WidgetFactionRow .faction-state.war,
+WidgetFactionRow .faction-reputation.negative {
+    color: $error;
+}
+
+WidgetFactionRow .faction-state.boom,
+WidgetFactionRow .faction-reputation.positive {
+    color: $success;
+}
+
+/* ============================================================
    Settings: sections sidebar (WidgetSettingsSectionsColumn)
    ============================================================ */
 .section-nav-item {

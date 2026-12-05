@@ -10,9 +10,14 @@ from edceleste.ui.screens.dashboard.dashboard_screen import DashboardScreen
 from edceleste.ui.screens.dashboard.widgets.ship_log.ship_log_tabs import (
     SHIP_LOG_TAB_LOG,
     SHIP_LOG_TAB_STATION,
+    SHIP_LOG_TAB_SYSTEM,
+    SHIP_LOG_TABS_CLASS,
 )
 from edceleste.ui.screens.dashboard.widgets.ship_log.widget_station_market import (
     WidgetStationMarket,
+)
+from edceleste.ui.screens.dashboard.widgets.ship_log.widget_system_card import (
+    WidgetSystemCard,
 )
 
 TAB_SHIP = "ship-log-tab-ship"
@@ -48,15 +53,18 @@ class DashboardApp(App):
 class DashboardCardKeysTest(unittest.IsolatedAsyncioTestCase):
     def run_dashboard(self):
         """Runs the dashboard without the DI container: the header becomes an
-        empty Static and the station card does not stream."""
+        empty Static, the station and system cards do not stream."""
         header_patch = patch(
             "edceleste.ui.screens.dashboard.dashboard_screen.AppHeader", Static
         )
         station_patch = patch.object(WidgetStationMarket, "stream_station_market")
+        system_patch = patch.object(WidgetSystemCard, "stream_system_factions")
+        self.addCleanup(system_patch.stop)
         self.addCleanup(header_patch.stop)
         self.addCleanup(station_patch.stop)
         header_patch.start()
         station_patch.start()
+        system_patch.start()
         return DashboardApp().run_test(size=(200, 50))
 
     def open_card_id(self, screen: DashboardScreen) -> str:
@@ -112,7 +120,9 @@ class DashboardCardKeysTest(unittest.IsolatedAsyncioTestCase):
                     await pilot.press(key)
                     await pilot.pause()
 
-                    for tabs in screen.query(TabbedContent):
+                    for tabs in screen.query(TabbedContent).filter(
+                        f".{SHIP_LOG_TABS_CLASS}"
+                    ):
                         self.assertEqual(card_id, tabs.active)
 
     async def test_a_card_key_keeps_the_typed_text_and_the_focus_in_the_input(self):
@@ -182,6 +192,32 @@ class DashboardCardKeysTest(unittest.IsolatedAsyncioTestCase):
             await pilot.pause()
 
             self.assertTrue(self.grid_is_expanded(screen))
+
+    async def test_f5_opens_the_system_card_expanded(self):
+        async with self.run_dashboard() as pilot:
+            await pilot.pause()
+            screen = pilot.app.screen
+
+            await pilot.press("f5")
+            await pilot.pause()
+
+            self.assertEqual(SHIP_LOG_TAB_SYSTEM, self.open_card_id(screen))
+            self.assertTrue(self.grid_is_expanded(screen))
+
+    async def test_switching_a_system_sub_tab_keeps_the_system_card_open(self):
+        async with self.run_dashboard() as pilot:
+            await pilot.pause()
+            screen = pilot.app.screen
+            await pilot.press("f5")
+            await pilot.pause()
+            sub_tabs = screen.query_one(WidgetSystemCard).query_one(TabbedContent)
+
+            sub_tabs.active = "system-sub-tab-bodies"
+            await pilot.pause()
+
+            self.assertEqual("system-sub-tab-bodies", sub_tabs.active)
+            for tabs in screen.query(TabbedContent).filter(f".{SHIP_LOG_TABS_CLASS}"):
+                self.assertEqual(SHIP_LOG_TAB_SYSTEM, tabs.active)
 
 
 if __name__ == "__main__":

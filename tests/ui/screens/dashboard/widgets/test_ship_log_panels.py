@@ -26,6 +26,9 @@ from edceleste.ui.screens.dashboard.widgets.ship_log.widget_ship_log_row import 
 from edceleste.ui.screens.dashboard.widgets.ship_log.widget_station_market import (
     WidgetStationMarket,
 )
+from edceleste.ui.screens.dashboard.widgets.ship_log.widget_system_card import (
+    WidgetSystemCard,
+)
 
 BURST_SIZE = 210
 
@@ -75,9 +78,12 @@ class ShipLogPanelsBurstTest(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_extended_panel_keeps_only_the_newest_rows_after_a_burst(self):
-        # The station card inside the extended panel streams from the DI
-        # container, which this test does not need.
-        with patch.object(WidgetStationMarket, "stream_station_market"):
+        # The station and system cards inside the extended panel stream from the
+        # DI container, which this test does not need.
+        with (
+            patch.object(WidgetStationMarket, "stream_station_market"),
+            patch.object(WidgetSystemCard, "stream_system_factions"),
+        ):
             await self.check_burst_keeps_only_the_newest_rows(
                 WidgetShipLogExtendedPanel(), WidgetShipLogExtendedRow
             )
