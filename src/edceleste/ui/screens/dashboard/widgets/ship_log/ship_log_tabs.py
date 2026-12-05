@@ -4,6 +4,11 @@ from textual.widgets import Label, TabPane
 
 SHIP_LOG_TAB_LOG = "ship-log-tab-log"
 SHIP_LOG_TAB_STATION = "ship-log-tab-stn"
+SHIP_LOG_TAB_SYSTEM = "ship-log-tab-sys"
+
+# Marks the TabbedContent that holds the cards. A card may have sub-tabs of its
+# own, and those must not be treated as cards.
+SHIP_LOG_TABS_CLASS = "ship-log-tabs"
 
 SHIP_LOG_TAB_LOG_KEY = "f1"
 
@@ -14,7 +19,7 @@ SHIP_LOG_PLACEHOLDER_TABS = (
     ("SHIP", "ship-log-tab-ship", "f2"),
     ("ENG", "ship-log-tab-eng", "f3"),
     ("STN", SHIP_LOG_TAB_STATION, "f4"),
-    ("SYS", "ship-log-tab-sys", "f5"),
+    ("SYS", SHIP_LOG_TAB_SYSTEM, "f5"),
     ("NAV", "ship-log-tab-nav", "f6"),
     ("LDG", "ship-log-tab-ldg", "f7"),
 )
@@ -25,7 +30,7 @@ SHIP_LOG_CARD_KEYS = (
     *((key, tab_id) for _, tab_id, key in SHIP_LOG_PLACEHOLDER_TABS),
 )
 
-ALWAYS_EXPANDED_TABS = (SHIP_LOG_TAB_STATION,)
+ALWAYS_EXPANDED_TABS = (SHIP_LOG_TAB_STATION, SHIP_LOG_TAB_SYSTEM)
 
 
 def compose_placeholder_tab_panes(

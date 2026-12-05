@@ -26,6 +26,7 @@ class TestEdDashboardRepositoryIsSttEnabled(unittest.TestCase):
             stream_flight_and_drive_stats_usecase=None,  # type: ignore
             stream_ship_stats_usecase=None,  # type: ignore
             stream_station_market_usecase=None,  # type: ignore
+            stream_system_factions_usecase=None,  # type: ignore
         )
 
     def test_is_stt_enabled_returns_true_when_use_case_returns_true(self):
@@ -62,6 +63,7 @@ class TestEdDashboardRepositorySendPilotMessage(unittest.TestCase):
             stream_flight_and_drive_stats_usecase=None,  # type: ignore
             stream_ship_stats_usecase=None,  # type: ignore
             stream_station_market_usecase=None,  # type: ignore
+            stream_system_factions_usecase=None,  # type: ignore
         )
 
         repository.send_pilot_message("deploy landing gear")
@@ -91,6 +93,7 @@ class TestEdDashboardRepositoryStatsStreams(unittest.TestCase):
             stream_flight_and_drive_stats_usecase=None,
             stream_ship_stats_usecase=None,
             stream_station_market_usecase=None,
+            stream_system_factions_usecase=None,
         )
         use_cases.update(stats_use_cases)
         return EdDashboardRepository(**use_cases)  # type: ignore
@@ -127,6 +130,14 @@ class TestEdDashboardRepositoryStatsStreams(unittest.TestCase):
 
         self.assertIs(repository.stream_station_market(), stream)
 
+    def test_stream_system_factions_returns_stream_from_its_use_case(self):
+        stream = object()
+        repository = self._make_repository(
+            stream_system_factions_usecase=FakeStreamUseCase(stream)
+        )
+
+        self.assertIs(repository.stream_system_factions(), stream)
+
 
 class TestEdDashboardRepositorySttFlow(unittest.TestCase):
     def _make_repository(self, **stt_use_cases) -> EdDashboardRepository:
@@ -142,6 +153,7 @@ class TestEdDashboardRepositorySttFlow(unittest.TestCase):
             stream_flight_and_drive_stats_usecase=None,
             stream_ship_stats_usecase=None,
             stream_station_market_usecase=None,
+            stream_system_factions_usecase=None,
         )
         use_cases.update(stt_use_cases)
         return EdDashboardRepository(**use_cases)  # type: ignore

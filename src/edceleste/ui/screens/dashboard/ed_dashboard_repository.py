@@ -33,6 +33,12 @@ from edceleste.use_cases.dashboard.stream_station_market_use_case import (
 from edceleste.ui.screens.dashboard.view_models.station_market_view_model import (
     StationMarketViewModel,
 )
+from edceleste.use_cases.dashboard.stream_system_factions_use_case import (
+    StreamSystemFactionsUseCase,
+)
+from edceleste.ui.screens.dashboard.view_models.system_factions_view_model import (
+    SystemFactionsViewModel,
+)
 from edceleste.use_cases.dashboard.stream_stt_transcriptions_use_case import (
     StreamSttTranscriptionsUseCase,
 )
@@ -59,6 +65,7 @@ class EdDashboardRepository:
         stream_flight_and_drive_stats_usecase: StreamFlightAndDriveStatsUseCase,
         stream_ship_stats_usecase: StreamShipStatsUseCase,
         stream_station_market_usecase: StreamStationMarketUseCase,
+        stream_system_factions_usecase: StreamSystemFactionsUseCase,
     ) -> None:
         """The dashboard's only way to the services. Every method below just
         calls one use case, so the widgets never know a use case or a
@@ -76,6 +83,7 @@ class EdDashboardRepository:
         )
         self.stream_ship_stats_usecase = stream_ship_stats_usecase
         self.stream_station_market_usecase = stream_station_market_usecase
+        self.stream_system_factions_usecase = stream_system_factions_usecase
 
     def stream_journal_events(self) -> AsyncGenerator[JournalLogViewModel, None]:
         """Never ends. One ship log row for every new journal event, older
@@ -139,3 +147,10 @@ class EdDashboardRepository:
         after docking, undocking, Location or a new Market.json. Read by
         WidgetStationMarket."""
         return self.stream_station_market_usecase()
+
+    def stream_system_factions(
+        self,
+    ) -> AsyncGenerator[SystemFactionsViewModel, None]:
+        """Never ends. The current SYS card at once, then a new one only after
+        FSDJump or Location. Read by WidgetSystemCard."""
+        return self.stream_system_factions_usecase()

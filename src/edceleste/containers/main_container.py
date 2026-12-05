@@ -54,6 +54,9 @@ from edceleste.use_cases.dashboard.stream_ship_stats_use_case import (
 from edceleste.use_cases.dashboard.stream_station_market_use_case import (
     StreamStationMarketUseCase,
 )
+from edceleste.use_cases.dashboard.stream_system_factions_use_case import (
+    StreamSystemFactionsUseCase,
+)
 from edceleste.use_cases.settings.analyze_voice_sample_use_case import (
     AnalyzeVoiceSampleUseCase,
 )
@@ -131,6 +134,7 @@ MODULES_USING_PROVIDE = [
     "edceleste.ui.ui_app",
     "edceleste.ui.screens.app.widgets.app_header",
     "edceleste.ui.screens.dashboard.widgets.ship_log.widget_station_market",
+    "edceleste.ui.screens.dashboard.widgets.ship_log.widget_system_card",
     "edceleste.ui.screens.settings.widgets.stt.widget_stt_container",
     "edceleste.ui.screens.settings.widgets.system_prompts.widget_system_prompts_container",  # noqa: E501
     "edceleste.ui.screens.settings.widgets.tts.voice_clone_modal_screen",
@@ -290,6 +294,10 @@ class Container(containers.DeclarativeContainer):
         StreamStationMarketUseCase, game_state_protocol=game_state_service
     )
 
+    stream_system_factions_use_case = providers.Factory(
+        StreamSystemFactionsUseCase, game_state_protocol=game_state_service
+    )
+
     send_pilot_message_use_case = providers.Factory(
         SendPilotMessageUseCase,
         instinct_protocol=instinct_service,
@@ -446,6 +454,7 @@ class Container(containers.DeclarativeContainer):
         stream_flight_and_drive_stats_usecase=stream_flight_and_drive_stats_use_case,
         stream_ship_stats_usecase=stream_ship_stats_use_case,
         stream_station_market_usecase=stream_station_market_use_case,
+        stream_system_factions_usecase=stream_system_factions_use_case,
     )
 
     settings_repository = providers.Singleton(

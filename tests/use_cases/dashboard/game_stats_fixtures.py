@@ -14,12 +14,16 @@ from edceleste.services.models.game_stats import (
     ShipStats,
 )
 from edceleste.services.models.market_stats import MarketSnapshot
+from edceleste.services.models.system_factions import SystemFactionsSnapshot
 
 
 class FakeGameStateProtocol:
-    def __init__(self, game_stats_snapshots=None, market_snapshots=None):
+    def __init__(
+        self, game_stats_snapshots=None, market_snapshots=None, system_snapshots=None
+    ):
         self.game_stats_snapshots = game_stats_snapshots or []
         self.market_snapshots = market_snapshots or []
+        self.system_snapshots = system_snapshots or []
 
     async def stream_game_stats(self) -> AsyncGenerator[GameStatsSnapshot, None]:
         for snapshot in self.game_stats_snapshots:
@@ -27,6 +31,12 @@ class FakeGameStateProtocol:
 
     async def stream_market(self) -> AsyncGenerator[MarketSnapshot, None]:
         for snapshot in self.market_snapshots:
+            yield snapshot
+
+    async def stream_system_factions(
+        self,
+    ) -> AsyncGenerator[SystemFactionsSnapshot, None]:
+        for snapshot in self.system_snapshots:
             yield snapshot
 
 
@@ -40,6 +50,19 @@ def make_market_snapshot(**overrides) -> MarketSnapshot:
     )
     defaults.update(overrides)
     return MarketSnapshot(**defaults)  # type: ignore
+
+
+def make_system_snapshot(**overrides) -> SystemFactionsSnapshot:
+    defaults = dict(
+        is_system_known=True,
+        allegiance="Independent",
+        government="Cooperative",
+        population=14182335,
+        controlling_faction_name="The Winged Hussars",
+        factions=(),
+    )
+    defaults.update(overrides)
+    return SystemFactionsSnapshot(**defaults)  # type: ignore
 
 
 def make_player_stats(**overrides) -> PlayerStats:

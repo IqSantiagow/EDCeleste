@@ -25,6 +25,7 @@ from tests.projection.test_market_projection import (
 )
 from tests.projection.test_modules_projection import make_module_info_event
 from tests.projection.test_route_projection import make_nav_route_event
+from tests.projection.test_system_factions_projection import make_fsd_jump_event
 
 
 def _loaded_game_event(**overrides) -> LoadedGameEvent:
@@ -435,6 +436,91 @@ class TestGameStateServiceMarketStream(unittest.IsolatedAsyncioTestCase):
         projection = service.get_game_state_projection()
         self.assertIn("Fan Horizons", projection)
         self.assertIn("Platinum", projection)
+
+
+class TestGameStateServiceSystemFactionsStream(unittest.IsolatedAsyncioTestCase):
+    async def _first_snapshot(self, service: GameStateService):
+        stream = service.stream_system_factions()
+        snapshot = await stream.__anext__()
+        await stream.aclose()
+        return snapshot
+
+    async def test_stream_system_factions_yields_the_current_snapshot_at_once(self):
+        service = GameStateService(Mock(spec=EventBus))
+        await service.process_event(make_fsd_jump_event())
+
+        snapshot = await asyncio.wait_for(self._first_snapshot(service), 1)
+
+        self.assertTrue(snapshot.is_system_known)
+        self.assertEqual(snapshot.controlling_faction_name, "The Winged Hussars")
+        self.assertEqual(len(snapshot.factions), 1)
+
+    async def test_stream_system_factions_yields_after_a_live_jump(self):
+        service = GameStateService(Mock(spec=EventBus))
+        stream = service.stream_system_factions()
+        await stream.__anext__()
+        pending = asyncio.ensure_future(stream.__anext__())
+        await asyncio.sleep(0)
+
+        await service.process_event(make_fsd_jump_event())
+
+        snapshot = await asyncio.wait_for(pending, 1)
+        self.assertEqual(snapshot.population, 14182335)
+        await stream.aclose()
+
+    async def test_stream_system_factions_is_not_woken_by_status_events(self):
+        service = GameStateService(Mock(spec=EventBus))
+        stream = service.stream_system_factions()
+        await stream.__anext__()
+        pending = asyncio.ensure_future(stream.__anext__())
+        await asyncio.sleep(0)
+
+        await service.process_event(_status_event())
+        await asyncio.sleep(0)
+        self.assertFalse(pending.done())
+
+        # A jump does wake it, which also proves the stream is live.
+        await service.process_event(make_fsd_jump_event())
+        await asyncio.wait_for(pending, 1)
+        await stream.aclose()
+
+    async def test_finished_loading_wakes_the_system_factions_stream(self):
+        service = GameStateService(Mock(spec=EventBus))
+        stream = service.stream_system_factions()
+        await stream.__anext__()
+        pending = asyncio.ensure_future(stream.__anext__())
+        await asyncio.sleep(0)
+        await service.process_event(_as_startup_loading(make_fsd_jump_event()))
+        await asyncio.sleep(0)
+        self.assertFalse(pending.done())
+
+        await service.publish_game_state_after_startup_loading(
+            StartupLoadingFinishedEvent()
+        )
+
+        snapshot = await asyncio.wait_for(pending, 1)
+        self.assertTrue(snapshot.is_system_known)
+        await stream.aclose()
+
+    async def test_new_game_session_forgets_the_factions(self):
+        service = GameStateService(Mock(spec=EventBus))
+        await service.process_event(make_fsd_jump_event())
+        self.assertTrue((await self._first_snapshot(service)).is_system_known)
+
+        await service.forget_old_game_session(NewGameSessionEvent())
+
+        snapshot = await self._first_snapshot(service)
+        self.assertFalse(snapshot.is_system_known)
+        self.assertEqual(snapshot.factions, ())
+
+    async def test_stream_system_factions_unregisters_its_queue_when_closed(self):
+        service = GameStateService(Mock(spec=EventBus))
+        stream = service.stream_system_factions()
+        await stream.__anext__()
+
+        await stream.aclose()
+
+        self.assertEqual(service._GameStateService__system_queue_watchers, [])
 
 
 class TestGameStateServiceProjectionText(unittest.IsolatedAsyncioTestCase):

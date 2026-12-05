@@ -10,6 +10,7 @@ from edceleste.ui.screens.dashboard.view_models.journal_log_view_model import (
 )
 from edceleste.ui.screens.dashboard.widgets.ship_log.ship_log_tabs import (
     SHIP_LOG_TAB_LOG,
+    SHIP_LOG_TABS_CLASS,
     compose_placeholder_tab_panes,
 )
 from edceleste.ui.screens.dashboard.widgets.ship_log.widget_ship_log_filter_bar import (
@@ -39,7 +40,7 @@ class WidgetShipLogPanel(Widget):
         self.active_filter = FILTER_ALL
 
     def compose(self) -> ComposeResult:
-        with TabbedContent(initial=SHIP_LOG_TAB_LOG):
+        with TabbedContent(initial=SHIP_LOG_TAB_LOG, classes=SHIP_LOG_TABS_CLASS):
             with TabPane("LOG", id=SHIP_LOG_TAB_LOG):
                 yield WidgetShipLogFilterBar()
                 yield VerticalScroll(id="ship-log-scroll")

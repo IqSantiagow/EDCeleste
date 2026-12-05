@@ -3,7 +3,7 @@ from datetime import datetime
 
 from pydantic import TypeAdapter
 
-from edceleste.services.models.game_events import UnknownCheckedEvent
+from edceleste.services.models.game_events import LocationEvent, UnknownCheckedEvent
 from edceleste.services.models.journal_event import JournalEvent
 
 
@@ -30,6 +30,22 @@ class StartupLoadingFlagTest(unittest.TestCase):
         self.assertTrue(event.is_startup_loading)
         self.assertNotIn("is_startup_loading", event.model_dump_json())
         self.assertNotIn("is_startup_loading", event.model_dump())
+
+
+class LocationEventTest(unittest.TestCase):
+    def test_parses_a_docked_location_without_distance_from_star(self):
+        # Seen in a real journal: the game wrote a docked Location without
+        # DistFromStarLS.
+        journal_line = (
+            '{"timestamp":"2026-02-22T08:33:04Z","event":"Location",'
+            '"StarSystem":"HIP 97704","SystemAddress":1,"StarPos":[0,0,0],'
+            '"Docked":true,"StationName":"Some Station","MarketID":2}'
+        )
+
+        event = TypeAdapter(JournalEvent).validate_json(journal_line)
+
+        self.assertIsInstance(event, LocationEvent)
+        self.assertIsNone(event.DistFromStarLS)
 
 
 if __name__ == "__main__":
