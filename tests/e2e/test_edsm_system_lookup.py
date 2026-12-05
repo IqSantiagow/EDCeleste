@@ -10,6 +10,7 @@ from tests.e2e.conftest import (
     comms_entries,
     open_settings_section,
     send_comms_message,
+    ship_log_events,
 )
 from tests.e2e.test_journal_to_dashboard_stats import label_text
 from tests.e2e.test_settings import save_state_text
@@ -70,6 +71,25 @@ SOL_STATIONS = {
         },
     ],
 }
+
+
+async def jump_into_sol_and_wait_for_the_dashboard(edceleste, pilot) -> None:
+    """Writes a jump to Sol to the journal, waits for it in the ship log, then
+    writes Status.json and waits for Sol in the navigation panel. The panel is
+    drawn again only by Status.json, so one read before the jump line would
+    leave the old system on the screen for good."""
+    edceleste.append_fsd_jumps_to_systems(["Sol"])
+    await edceleste.wait_until(
+        pilot,
+        lambda: "FSDJump" in ship_log_events(pilot.app),
+        "FSDJump in the ship log before the game writes Status.json",
+    )
+    edceleste.write_status_file()
+    await edceleste.wait_until(
+        pilot,
+        lambda: label_text(pilot.app, "#navigation-system") == "Sol",
+        "Sol as the current system on the dashboard",
+    )
 
 
 def call_tools_then_tell_what_they_answered(tool_calls: list[tuple[str, str]]):
@@ -175,13 +195,7 @@ async def test_should_look_up_the_current_system_when_no_name_is_given(edceleste
         await edceleste.boot_to_dashboard(pilot, step_keyword="And")
 
         with allure.step("And the Commander jumps into Sol"):
-            edceleste.append_fsd_jumps_to_systems(["Sol"])
-            edceleste.write_status_file()
-            await edceleste.wait_until(
-                pilot,
-                lambda: label_text(pilot.app, "#navigation-system") == "Sol",
-                "Sol as the current system on the dashboard",
-            )
+            await jump_into_sol_and_wait_for_the_dashboard(edceleste, pilot)
 
         with allure.step("When the Commander asks about this system"):
             await send_comms_message(pilot, "Tell me about this system")
