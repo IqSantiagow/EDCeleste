@@ -1,0 +1,1 @@
+{"id":"f22d8d572abaf9f58a9ec9353a12483c.d41d8cd98f00b204e9800998ecf8427e","fullName":"tests.services.journal.test_journal_watcher.JournalWatcherTest#test_watch_market_file_only_republishes_on_change","name":"test_watch_market_file_only_republishes_on_change","status":"passed","testResultsByEnv":{"default":"f352808b7f0a1f007ed5669ac4d5143c"}}

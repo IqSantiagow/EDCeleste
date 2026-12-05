@@ -1,0 +1,1 @@
+{"id":"6d5b21fbc061c8df6f76ead164ae7ca7.d41d8cd98f00b204e9800998ecf8427e","fullName":"tests.e2e.test_spansh_station_search#test_should_show_only_stations_that_buy_gold_and_repair","name":"Asking where to sell gold and also repair shows only stations that do both, in one search","status":"passed","testResultsByEnv":{"default":"137986b9ffc05b410dd8cf7c92933c41"}}
