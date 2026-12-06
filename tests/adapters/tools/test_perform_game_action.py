@@ -50,7 +50,7 @@ class TestPerformGameAction(unittest.IsolatedAsyncioTestCase):
         # pydantic_ai validates the arguments against the signature, so the tool
         # is called with a real EdAction instead of a raw dict.
         self.keybind_service = Mock(spec=KeybindService)
-        self.keybind_service.press_keys_for_action = AsyncMock()
+        self.keybind_service.press_keys_for_action_or_routine = AsyncMock()
         self.keybind_service.is_bound.return_value = True
         self.settings_service = Mock(spec=SettingsService)
         self.settings_service.get_settings.return_value = Mock(
@@ -68,7 +68,7 @@ class TestPerformGameAction(unittest.IsolatedAsyncioTestCase):
     async def test_should_press_keys_for_known_action_value(self):
         result = await self.tool.perform_game_action(EdAction.TOGGLE_FLIGHT_ASSIST)
 
-        self.keybind_service.press_keys_for_action.assert_awaited_once_with(
+        self.keybind_service.press_keys_for_action_or_routine.assert_awaited_once_with(
             EdAction.TOGGLE_FLIGHT_ASSIST
         )
         self.assertFalse(result.metadata["is_error"])
@@ -85,7 +85,7 @@ class TestPerformGameAction(unittest.IsolatedAsyncioTestCase):
 
         result = await self.tool.perform_game_action(EdAction.TOGGLE_FLIGHT_ASSIST)
 
-        self.keybind_service.press_keys_for_action.assert_not_awaited()
+        self.keybind_service.press_keys_for_action_or_routine.assert_not_awaited()
         self.assertTrue(result.metadata["is_error"])
         self.assertEqual(
             result.return_value,
@@ -98,7 +98,7 @@ class TestPerformGameAction(unittest.IsolatedAsyncioTestCase):
         result = await self.tool.perform_game_action(EdAction.USE_SHIELD_CELL)
 
         self.keybind_service.is_bound.assert_called_once_with(EdAction.USE_SHIELD_CELL)
-        self.keybind_service.press_keys_for_action.assert_not_awaited()
+        self.keybind_service.press_keys_for_action_or_routine.assert_not_awaited()
         self.assertTrue(result.metadata["is_error"])
         self.assertEqual(
             result.return_value,
@@ -110,7 +110,7 @@ class TestPerformGameAction(unittest.IsolatedAsyncioTestCase):
 
         result = await self.tool.perform_game_action(EdAction.USE_SHIELD_CELL)
 
-        self.keybind_service.press_keys_for_action.assert_not_awaited()
+        self.keybind_service.press_keys_for_action_or_routine.assert_not_awaited()
         self.assertTrue(result.metadata["is_error"])
         self.assertEqual(
             result.return_value,
@@ -118,7 +118,7 @@ class TestPerformGameAction(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_should_return_error_when_game_window_not_found(self):
-        self.keybind_service.press_keys_for_action.side_effect = (
+        self.keybind_service.press_keys_for_action_or_routine.side_effect = (
             GameWindowNotFoundException()
         )
 
@@ -137,7 +137,7 @@ class TestPerformGameActionAvailability(unittest.IsolatedAsyncioTestCase):
 
     def setUp(self):
         self.keybind_service = Mock(spec=KeybindService)
-        self.keybind_service.press_keys_for_action = AsyncMock()
+        self.keybind_service.press_keys_for_action_or_routine = AsyncMock()
         self.keybind_service.is_bound.return_value = True
         self.settings_service = Mock(spec=SettingsService)
         self.settings_service.get_settings.return_value = Mock(
@@ -172,7 +172,7 @@ class TestPerformGameActionAvailability(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(
                     result.metadata, {"is_error": False, "unavailable": True}
                 )
-                self.keybind_service.press_keys_for_action.assert_not_awaited()
+                self.keybind_service.press_keys_for_action_or_routine.assert_not_awaited()
 
     async def test_should_have_a_prepared_reply_for_every_refusal(self):
         # Instinct says the part before the colon, so it must be a clip text
@@ -220,7 +220,7 @@ class TestPerformGameActionAvailability(unittest.IsolatedAsyncioTestCase):
 
         result = await self.tool.perform_game_action(EdAction.DEPLOY_HARDPOINT_TOGGLE)
 
-        self.keybind_service.press_keys_for_action.assert_awaited_once_with(
+        self.keybind_service.press_keys_for_action_or_routine.assert_awaited_once_with(
             EdAction.DEPLOY_HARDPOINT_TOGGLE
         )
         self.assertEqual(result.metadata, {"is_error": False})
@@ -228,7 +228,7 @@ class TestPerformGameActionAvailability(unittest.IsolatedAsyncioTestCase):
     async def test_should_press_the_landing_gear_when_no_blocking_state_is_true(self):
         result = await self.tool.perform_game_action(EdAction.LANDING_GEAR_TOGGLE)
 
-        self.keybind_service.press_keys_for_action.assert_awaited_once_with(
+        self.keybind_service.press_keys_for_action_or_routine.assert_awaited_once_with(
             EdAction.LANDING_GEAR_TOGGLE
         )
         self.assertEqual(result.metadata, {"is_error": False})
@@ -246,7 +246,7 @@ class TestPerformGameActionAvailability(unittest.IsolatedAsyncioTestCase):
 
         result = await self.tool.perform_game_action(EdAction.SET_SPEED_ZERO)
 
-        self.keybind_service.press_keys_for_action.assert_awaited_once_with(
+        self.keybind_service.press_keys_for_action_or_routine.assert_awaited_once_with(
             EdAction.SET_SPEED_ZERO
         )
         self.assertEqual(result.metadata, {"is_error": False})
@@ -290,7 +290,7 @@ class TestPerformGameActionAvailability(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(first_result.metadata["unavailable"])
         self.assertEqual(second_result.metadata, {"is_error": False})
         self.assertEqual(self.game_state_protocol.get_game_stats.call_count, 2)
-        self.keybind_service.press_keys_for_action.assert_awaited_once_with(
+        self.keybind_service.press_keys_for_action_or_routine.assert_awaited_once_with(
             EdAction.LANDING_GEAR_TOGGLE
         )
 

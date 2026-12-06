@@ -65,7 +65,7 @@ class PerformGameAction:
             )
 
         try:
-            await self.keybind_service.press_keys_for_action(action)
+            await self.keybind_service.press_keys_for_action_or_routine(action)
         except GameWindowNotFoundException:
             return self._error("Game window not found, nothing was pressed.")
 
