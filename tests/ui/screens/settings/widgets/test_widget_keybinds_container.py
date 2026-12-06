@@ -1,9 +1,21 @@
 import unittest
 
-from edceleste.services.models.keybinds_model import EdAction, Keybind
+from edceleste.services.models.keybinds_model import EdAction, Keybind, RoutineAction
 from edceleste.ui.screens.settings.widgets.keybinds.widget_keybinds_container import (
     keybind_as_text,
+    keybinds_of_pilot_commands,
 )
+
+
+class TestKeybindsOfPilotCommands(unittest.TestCase):
+    def test_should_drop_keys_that_only_routines_use(self):
+        pilot_keybind = Keybind(action=EdAction.TOGGLE_FLIGHT_ASSIST, key="Z")
+        routine_keybind = Keybind(action=RoutineAction.UI_SELECT, key="Space")
+
+        self.assertEqual(
+            keybinds_of_pilot_commands([routine_keybind, pilot_keybind]),
+            [pilot_keybind],
+        )
 
 
 class TestKeybindAsText(unittest.TestCase):

@@ -1,7 +1,7 @@
 from typing import Protocol
 
 from edceleste.protocols.base_service_protocol import BaseServiceProtocol
-from edceleste.services.models.keybinds_model import EdAction, Keybind
+from edceleste.services.models.keybinds_model import EdAction, Keybind, RoutineAction
 from edceleste.services.models.settings_model import SettingsIssueModel, SettingsModel
 
 
@@ -20,22 +20,28 @@ class KeybindsProtocol(BaseServiceProtocol, Protocol):
         in the list, with key=None."""
         ...
 
-    def find_keybind_for_action(self, action: EdAction) -> Keybind:
+    def find_keybind_for_action_or_routine(
+        self, action: EdAction | RoutineAction
+    ) -> Keybind:
         """Looks the action up in the cache. Raises KeyError when the keybinds
         are not loaded yet. key=None means the action has no keyboard key."""
         ...
 
-    def is_bound(self, action: EdAction) -> bool:
+    def is_bound(self, action: EdAction | RoutineAction) -> bool:
         """True when the action can be pressed from the keyboard. Raises
-        KeyError, like find_keybind_for_action(), when the keybinds are not
-        loaded yet."""
+        KeyError, like find_keybind_for_action_or_routine(), when the keybinds
+        are not loaded yet."""
         ...
 
-    async def press_keys_for_action(self, action: EdAction) -> None:
-        """Presses the action's keys in the game. An action without a keyboard
-        key only logs a warning and presses nothing. Brings the game window to
-        the front first and raises GameWindowNotFoundException when the game
-        is not running. Raises KeyError when the keybinds are not loaded yet."""
+    async def press_keys_for_action_or_routine(
+        self, action: EdAction | RoutineAction, hold_seconds: float = 0.0
+    ) -> None:
+        """Presses the action's keys in the game, one tap, or held down for
+        hold_seconds when it is above 0. An action without a keyboard key only
+        logs a warning and presses nothing, it returns None like a press, so
+        check is_bound() first to know. Brings the game window to the
+        front first and raises GameWindowNotFoundException when the game is
+        not running. Raises KeyError when the keybinds are not loaded yet."""
         ...
 
     def validate_settings(

@@ -3,6 +3,7 @@ import unittest
 from edceleste.services.models.keybinds_model import (
     EdAction,
     Keybind,
+    RoutineAction,
     action_in_plain_words,
     find_keybind_using_key,
 )
@@ -34,6 +35,13 @@ class TestActionInPlainWords(unittest.TestCase):
 
     def test_should_keep_one_word_action_as_is(self):
         self.assertEqual(action_in_plain_words(EdAction.SUPERCRUISE), "Supercruise")
+
+    def test_should_treat_underscore_after_capital_letter_shortcut_as_word_break(self):
+        self.assertEqual(action_in_plain_words(RoutineAction.UI_SELECT), "UI select")
+        self.assertEqual(action_in_plain_words(RoutineAction.UI_BACK), "UI back")
+        self.assertEqual(
+            action_in_plain_words(RoutineAction.CYCLE_NEXT_PANEL), "Cycle next panel"
+        )
 
 
 class TestFindKeybindUsingKey(unittest.TestCase):
