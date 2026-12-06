@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncGenerator
 import glob
 import logging
@@ -14,6 +15,7 @@ from edceleste.services.models.keybinds_model import (
     EdAction,
     Keybind,
     MissingKeybindsError,
+    RoutineAction,
     action_in_plain_words,
 )
 from lxml import etree  # type: ignore
@@ -24,6 +26,9 @@ from edceleste.services.models.settings_model import (
 )  # type: ignore
 
 logger = logging.getLogger(__name__)
+
+# The pause between typed characters, the same as COVAS:NEXT uses for system names
+TYPING_PAUSE_SECONDS = 0.02
 
 try:
     import pydirectinput
@@ -45,6 +50,13 @@ except ImportError:  # pydirectinput needs ctypes.WinDLL, so it only imports on 
             """Lets the module import outside Windows. Letting go still fails."""
             raise RuntimeError("pydirectinput is only available on Windows")
 
+        @staticmethod
+        def typewrite(
+            text: str, interval: float = 0.0, auto_shift: bool = False
+        ) -> None:
+            """Lets the module import outside Windows. Typing still fails."""
+            raise RuntimeError("pydirectinput is only available on Windows")
+
     pydirectinput = _PydirectinputStub()  # type: ignore[assignment]
 
 
@@ -64,16 +76,18 @@ class KeybindService:
         key is pressed.
 
         Subscriptions:
-        - EdAction -> press_keys_for_action
+        - EdAction -> press_keys_for_action_or_routine
+        - RoutineAction -> press_keys_for_action_or_routine
         """
         self.__settings_service = settings_service
         self.keybinds_path = keybinds_path
         self.game_window = game_window
         # used for tests
         self.key_presser = key_presser or pydirectinput
-        self._keybinds_by_action: dict[EdAction, Keybind] = {}
+        self._keybinds_by_action: dict[EdAction | RoutineAction, Keybind] = {}
         self._event_bus = event_bus
-        self._event_bus.subscribe(EdAction, self.press_keys_for_action)
+        self._event_bus.subscribe(EdAction, self.press_keys_for_action_or_routine)
+        self._event_bus.subscribe(RoutineAction, self.press_keys_for_action_or_routine)
 
     def load_keybinds(self):
         """Reads the game's keybinds from disk.
@@ -105,19 +119,27 @@ class KeybindService:
         Empty before load_keybinds() ran."""
         return list(self._keybinds_by_action.values())
 
-    def find_keybind_for_action(self, action: EdAction) -> Keybind:
+    def find_keybind_for_action_or_routine(
+        self, action: EdAction | RoutineAction
+    ) -> Keybind:
         """Looks the action up in the loaded keybinds, nothing is read from
         disk. Raises KeyError when the keybinds are not loaded yet."""
         return self._keybinds_by_action[action]
 
-    def is_bound(self, action: EdAction) -> bool:
+    def is_bound(self, action: EdAction | RoutineAction) -> bool:
         """False when the action has no keyboard key, e.g. it is bound only
         to a joystick. Raises KeyError when the keybinds are not loaded yet."""
-        return self.find_keybind_for_action(action).key is not None
+        return self.find_keybind_for_action_or_routine(action).key is not None
 
-    async def press_keys_for_action(self, action: EdAction) -> None:
-        """Presses the action's keys in the game. Runs when an EdAction is
-        published on the event bus and when the PerformGameAction tool calls it.
+    async def press_keys_for_action_or_routine(
+        self, action: EdAction | RoutineAction, hold_seconds: float = 0.0
+    ) -> None:
+        """Presses the action's keys in the game. Runs when an EdAction or a
+        RoutineAction is published on the event bus, when the PerformGameAction
+        tool calls it and from press_routine_key and hold_routine_key.
+        Returns None in every case, also when the action has no keyboard key,
+        so the caller has to check is_bound() to know whether a key was
+        pressed. Raises KeyError when the keybinds are not loaded yet.
 
         1. No keyboard key -> logs a warning and presses nothing.
         2. Brings the game window to the front, otherwise the key would be
@@ -126,19 +148,20 @@ class KeybindService:
         3. Holds the modifiers down, presses the key, then lets the modifiers
            go in reverse order. The modifiers are let go even when the press
            fails, the error is raised after that.
+        4. With hold_seconds above 0 the key is held down for that long
+           instead of tapped, and it is let go even when the wait fails or is
+           cancelled.
         """
-        keybind = self.find_keybind_for_action(action)
+        keybind = self.find_keybind_for_action_or_routine(action)
         if keybind.key is None:
             logger.warning(
                 f"Action '{action.value}' has no keyboard key, nothing is pressed"
             )
             return
 
-        # A key pressed while the terminal has focus would be typed into the terminal
-        if not await self.game_window.bring_to_front():
-            raise GameWindowNotFoundException(
-                f"Game window not found, '{action.value}' is not pressed"
-            )
+        await self._bring_game_window_to_front_or_raise(
+            f"'{action.value}' is not pressed"
+        )
 
         normalized_key = self._normalize_key(keybind.key)
         normalized_modifiers = [self._normalize_key(m) for m in keybind.modifiers]
@@ -146,7 +169,7 @@ class KeybindService:
         for modifier in normalized_modifiers:
             self.key_presser.keyDown(modifier)
         try:
-            self.key_presser.press(normalized_key)
+            await self._tap_or_hold_key(normalized_key, hold_seconds)
         finally:
             # Always let go of the modifiers, a stuck Shift breaks the game controls
             for modifier in reversed(normalized_modifiers):
@@ -156,6 +179,75 @@ class KeybindService:
             f"Performing action '{action.value}' bound to key "
             f"'{'+'.join([*normalized_modifiers, normalized_key])}'"
         )
+
+    async def press_routine_key(self, action: RoutineAction) -> None:
+        """The entry point a routine uses to tap one menu key. It only calls
+        press_keys_for_action_or_routine(action) with no hold, the name and the
+        RoutineAction type say that the caller is a routine. Same errors: no
+        game window raises GameWindowNotFoundException, keybinds not loaded
+        raise KeyError, no keyboard key logs a warning and presses nothing."""
+        await self.press_keys_for_action_or_routine(action)
+
+    async def hold_routine_key(self, action: RoutineAction, seconds: float) -> None:
+        """The entry point a routine uses to hold one menu key down, e.g. select
+        for one second. It only calls
+        press_keys_for_action_or_routine(action, hold_seconds=seconds), so the
+        modifiers, the game window check and the errors are the same: no game
+        window raises GameWindowNotFoundException, keybinds not loaded raise
+        KeyError, no keyboard key logs a warning and holds nothing. The key is
+        let go even when the routine is cancelled during the wait, the
+        cancellation (CancelledError) is raised after that."""
+        await self.press_keys_for_action_or_routine(action, hold_seconds=seconds)
+
+    async def type_text_into_game(self, text: str) -> None:
+        """Types the text into the game window, e.g. a system name in a search
+        field. The field has to have the focus already, this only types.
+
+        1. Brings the game window to the front, otherwise the text would be
+           typed into our terminal. Raises GameWindowNotFoundException when
+           the game is not running, nothing is typed then.
+        2. Types it character by character with a pause of
+           TYPING_PAUSE_SECONDS, in a thread so the UI does not freeze.
+           Capital letters and signs that need Shift are typed with Shift.
+           Errors from pydirectinput are not caught. What it does with a
+           character that has no key on a US keyboard is not handled here.
+           Cancelling the routine does not stop the typing already started
+           in the thread, it ends after the last character.
+        No Enter is sent at the end, the text is only typed. Returns None.
+        """
+        await self._bring_game_window_to_front_or_raise("the text is not typed")
+        await asyncio.to_thread(
+            self.key_presser.typewrite,
+            text,
+            interval=TYPING_PAUSE_SECONDS,
+            auto_shift=True,
+        )
+
+    async def _bring_game_window_to_front_or_raise(self, what_is_not_done: str) -> None:
+        """A key pressed or text typed while the terminal has focus would land in
+        the terminal, so this switches the focus of the system to the game
+        window (nothing happens when it is already in front). Returns None.
+        Raises GameWindowNotFoundException, with what_is_not_done in its
+        message, when the game window cannot be brought to the front."""
+        if not await self.game_window.bring_to_front():
+            raise GameWindowNotFoundException(
+                f"Game window not found, {what_is_not_done}"
+            )
+
+    async def _tap_or_hold_key(self, key: str, hold_seconds: float) -> None:
+        """The modifiers are not handled here, the caller does it. A
+        hold_seconds of 0 or less is one tap. Otherwise the key goes down,
+        waits with asyncio.sleep and goes up in a finally, so a failed or
+        cancelled wait never leaves the key stuck down. Errors of the key
+        presser and the cancellation are raised after the key is up."""
+        if hold_seconds <= 0:
+            self.key_presser.press(key)
+            return
+        self.key_presser.keyDown(key)
+        try:
+            await asyncio.sleep(hold_seconds)
+        finally:
+            self.key_presser.keyUp(key)
 
     def _normalize_key(self, key: str) -> str:
         """Translates a key name from the .binds file (without "Key_") into the
@@ -246,22 +338,33 @@ class KeybindService:
 
         return found_binds_files
 
-    def _parse_keybinds(self, file) -> dict[EdAction, Keybind]:
+    def _parse_keybinds(self, file) -> dict[EdAction | RoutineAction, Keybind]:
         """Reads the .binds XML file. Keeps only the actions listed in
-        EdAction, every other tag and XML comment is skipped. An action
-        without a keyboard binding is still kept, with key None."""
+        EdAction or RoutineAction, every other tag and XML comment is skipped.
+        A tag in both enums is stored as an EdAction, EdAction is tried first.
+        An action without a keyboard binding is still kept, with key None. An
+        action whose tag is not in the file is not in the result, that is
+        what _validate_missing_keybinds reports. A broken XML file raises
+        lxml's XMLSyntaxError and a missing file raises OSError, neither is
+        caught here."""
         tree = etree.parse(file)
         root = tree.getroot()
-        loaded: dict[EdAction, Keybind] = {}
+        loaded: dict[EdAction | RoutineAction, Keybind] = {}
         for child in root:
+            action: EdAction | RoutineAction
             try:
                 action = EdAction(child.tag)
             except (ValueError, TypeError):
-                continue  # tag we don't map (or an XML comment) -> skip
+                try:
+                    action = RoutineAction(child.tag)
+                except (ValueError, TypeError):
+                    continue  # tag we don't map (or an XML comment) -> skip
             loaded[action] = self._read_keyboard_keybind(action, child)
         return loaded
 
-    def _read_keyboard_keybind(self, action: EdAction, action_element) -> Keybind:
+    def _read_keyboard_keybind(
+        self, action: EdAction | RoutineAction, action_element
+    ) -> Keybind:
         """The primary binding if it is on the keyboard, otherwise the
         secondary one. A binding with a joystick modifier is skipped too. With
         no keyboard binding at all the action is unbound (key None). The
@@ -284,11 +387,15 @@ class KeybindService:
             )
         return Keybind(action=action, key=None)
 
-    def _validate_missing_keybinds(self, loaded: dict[EdAction, Keybind]) -> None:
-        """Raises MissingKeybindsError with every EdAction that is not in the
-        file at all. An action that is in the file but has no keyboard key is
-        not missing."""
-        missing = set(EdAction) - loaded.keys()
+    def _validate_missing_keybinds(
+        self, loaded: dict[EdAction | RoutineAction, Keybind]
+    ) -> None:
+        """Raises MissingKeybindsError with every EdAction and RoutineAction
+        that is not in the file at all. An action that is in the file but has
+        no keyboard key is not missing. A tag that is in both enums is one tag:
+        the enums compare equal by their text, so the parser's key (always an
+        EdAction) covers both."""
+        missing = (set(EdAction) | set(RoutineAction)) - loaded.keys()
         if missing:
             raise MissingKeybindsError(missing)
 

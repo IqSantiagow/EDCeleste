@@ -58,15 +58,37 @@ class EdAction(StrEnum):
     RADAR_DECREASE_RANGE = "RadarDecreaseRange"
 
 
+class RoutineAction(StrEnum):
+    """The keys only routines press: menu keys and a few pilot-command keys.
+    Instinct and the LLM tool know only EdAction. FocusLeftPanel and
+    GalaxyMapOpen are in both enums on purpose: both are StrEnum, so they
+    are equal as text, and the same game tag is one keybind (the parser
+    stores it as an EdAction)."""
+
+    UI_UP = "UI_Up"
+    UI_DOWN = "UI_Down"
+    UI_LEFT = "UI_Left"
+    UI_RIGHT = "UI_Right"
+    UI_SELECT = "UI_Select"
+    UI_BACK = "UI_Back"
+    CYCLE_PREVIOUS_PANEL = "CyclePreviousPanel"
+    CYCLE_NEXT_PANEL = "CycleNextPanel"
+    CAM_ZOOM_IN = "CamZoomIn"
+    CAM_ZOOM_OUT = "CamZoomOut"
+    FOCUS_LEFT_PANEL = "FocusLeftPanel"
+    GALAXY_MAP_OPEN = "GalaxyMapOpen"
+
+
 # TODO: Implement popup to set up required keybinds if they are missing from the XML
 # file. This will allow users to customize their keybinds and ensure that all
 # necessary actions are mapped to keys.
 
 
 class MissingKeybindsError(Exception):
-    """Raised when a loaded ``.binds`` file does not cover every ``EdAction``."""
+    """Raised when a loaded ``.binds`` file does not cover every ``EdAction``
+    and ``RoutineAction``."""
 
-    def __init__(self, missing: set[EdAction]) -> None:
+    def __init__(self, missing: set[EdAction | RoutineAction]) -> None:
         """Keeps the missing actions in self.missing for the caller and puts
         their names, sorted A-Z, into the error message."""
         self.missing = missing
@@ -79,20 +101,23 @@ class Keybind(BaseModel):
         default=None,
         description="The keyboard key, None when the action has no keyboard binding",
     )
-    action: EdAction = Field(..., description="The action associated with the keybind")
+    action: EdAction | RoutineAction = Field(
+        ..., description="The action associated with the keybind"
+    )
     modifiers: list[str] = Field(
         default_factory=list,
         description="Keys held down while the key is pressed, e.g. LeftShift",
     )
 
 
-def action_in_plain_words(action: EdAction) -> str:
+def action_in_plain_words(action: EdAction | RoutineAction) -> str:
     """The action's name as words for the pilot, e.g. in a warning. The
     CamelCase value is split into words, only the first word keeps its capital
     letter, a run of capitals stays as it is ("UI", "FSS") and a number is its
-    own word. UseShieldCell -> "Use shield cell", UIFocus -> "UI focus",
+    own word, an underscore ends a run of capitals too. UseShieldCell ->
+    "Use shield cell", UIFocus -> "UI focus", UI_Select -> "UI select",
     SetSpeed50 -> "Set speed 50". Pure function."""
-    words = re.findall(r"[A-Z]{2,}(?=[A-Z][a-z]|\d|$)|[A-Z][a-z]*|\d+", action.value)
+    words = re.findall(r"[A-Z]{2,}(?=[A-Z][a-z]|\d|_|$)|[A-Z][a-z]*|\d+", action.value)
     first_word, *other_words = words
     other_words = [word if word.isupper() else word.lower() for word in other_words]
     return " ".join([first_word, *other_words])

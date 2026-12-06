@@ -15,6 +15,7 @@ from edceleste.services.models.keybinds_model import (
     EdAction,
     Keybind,
     MissingKeybindsError,
+    RoutineAction,
 )
 from edceleste.services.models.settings_model import (
     LLMModel,
@@ -27,13 +28,21 @@ from tests import TEST_BINDS_FILE_LOCATION
 from edceleste.services.settings_service import SettingsService
 
 KEYBINDS_PATH = "C:/keybinds"
-REQUIRED_KEYBINDS_COUNT = len(EdAction)
+# Some tags are in both lists (FocusLeftPanel), they are one keybind
+REQUIRED_KEYBINDS_COUNT = len(set(EdAction) | set(RoutineAction))
 
 SHIELD_CELL_ONLY_ON_JOYSTICK = (
     b"<UseShieldCell>"
     b'<Primary Device="SaitekX52" Key="Joy_5" />'
     b'<Secondary Device="{NoDevice}" Key="" />'
     b"</UseShieldCell>"
+)
+
+UI_SELECT_ONLY_ON_JOYSTICK = (
+    b"<UI_Select>"
+    b'<Primary Device="SaitekX52" Key="Joy_4" />'
+    b'<Secondary Device="{NoDevice}" Key="" />'
+    b"</UI_Select>"
 )
 
 
@@ -174,7 +183,9 @@ class KeybindServiceTest(unittest.IsolatedAsyncioTestCase):
         service = self._make_service()
         service.load_keybinds()
 
-        keybind = service.find_keybind_for_action(EdAction.TOGGLE_FLIGHT_ASSIST)
+        keybind = service.find_keybind_for_action_or_routine(
+            EdAction.TOGGLE_FLIGHT_ASSIST
+        )
 
         self.assertIsInstance(keybind, Keybind)
         self.assertEqual(keybind.action, EdAction.TOGGLE_FLIGHT_ASSIST)
@@ -187,7 +198,9 @@ class KeybindServiceTest(unittest.IsolatedAsyncioTestCase):
         service.load_keybinds()
 
         for action in EdAction:
-            self.assertIsInstance(service.find_keybind_for_action(action), Keybind)
+            self.assertIsInstance(
+                service.find_keybind_for_action_or_routine(action), Keybind
+            )
 
     def test_load_raises_missing_keybinds_error_when_action_absent(self):
         root = etree.fromstring(
@@ -210,13 +223,45 @@ class KeybindServiceTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn(EdAction.SELECT_TARGET, ctx.exception.missing)
         self.assertNotIn(EdAction.TOGGLE_FLIGHT_ASSIST, ctx.exception.missing)
 
+    def test_every_routine_action_resolves_after_load(self):
+        service = self._make_service()
+        service.load_keybinds()
+
+        for routine_action in RoutineAction:
+            self.assertIsInstance(
+                service.find_keybind_for_action_or_routine(routine_action), Keybind
+            )
+
+    def test_should_not_report_tags_used_by_both_lists_as_missing(self):
+        service = self._make_service()
+
+        service.load_keybinds()
+
+        self.assertTrue(service.is_bound(RoutineAction.FOCUS_LEFT_PANEL))
+        self.assertTrue(service.is_bound(RoutineAction.GALAXY_MAP_OPEN))
+
+    def test_load_raises_missing_keybinds_error_when_routine_tag_absent(self):
+        tree = etree.parse(str(TEST_BINDS_FILE_LOCATION))
+        ui_select = tree.getroot().find("UI_Select")
+        tree.getroot().remove(ui_select)
+        service = self._make_service()
+
+        with patch("edceleste.services.keybinds_service.etree.parse") as mock_parse:
+            mock_parse.return_value = tree
+            with self.assertRaises(MissingKeybindsError) as ctx:
+                service.load_keybinds()
+
+        self.assertEqual(ctx.exception.missing, {RoutineAction.UI_SELECT})
+
     # --- keyboard binding: modifiers, primary / secondary, unbound ---
 
     def test_should_read_modifier_of_keyboard_binding(self):
         service = self._make_service()
         service.load_keybinds()
 
-        keybind = service.find_keybind_for_action(EdAction.LANDING_GEAR_TOGGLE)
+        keybind = service.find_keybind_for_action_or_routine(
+            EdAction.LANDING_GEAR_TOGGLE
+        )
 
         self.assertEqual(keybind.key, "L")
         self.assertEqual(keybind.modifiers, ["LeftShift"])
@@ -225,7 +270,9 @@ class KeybindServiceTest(unittest.IsolatedAsyncioTestCase):
         service = self._make_service()
         service.load_keybinds()
 
-        keybind = service.find_keybind_for_action(EdAction.NIGHT_VISION_TOGGLE)
+        keybind = service.find_keybind_for_action_or_routine(
+            EdAction.NIGHT_VISION_TOGGLE
+        )
 
         self.assertEqual(keybind.key, "L")
         self.assertEqual(keybind.modifiers, ["LeftControl", "LeftShift"])
@@ -234,7 +281,9 @@ class KeybindServiceTest(unittest.IsolatedAsyncioTestCase):
         service = self._make_service()
         service.load_keybinds()
 
-        keybind = service.find_keybind_for_action(EdAction.TOGGLE_FLIGHT_ASSIST)
+        keybind = service.find_keybind_for_action_or_routine(
+            EdAction.TOGGLE_FLIGHT_ASSIST
+        )
 
         self.assertEqual(keybind.key, "Z")
         self.assertEqual(keybind.modifiers, [])
@@ -249,7 +298,9 @@ class KeybindServiceTest(unittest.IsolatedAsyncioTestCase):
             b"</LandingGearToggle>"
         )
 
-        keybind = service.find_keybind_for_action(EdAction.LANDING_GEAR_TOGGLE)
+        keybind = service.find_keybind_for_action_or_routine(
+            EdAction.LANDING_GEAR_TOGGLE
+        )
 
         self.assertEqual(keybind.key, "G")
         self.assertEqual(keybind.modifiers, ["LeftAlt"])
@@ -258,7 +309,9 @@ class KeybindServiceTest(unittest.IsolatedAsyncioTestCase):
         # Loading must not fail: the action is in the file, just not on the keyboard
         service = self._load_service_with(SHIELD_CELL_ONLY_ON_JOYSTICK)
 
-        self.assertIsNone(service.find_keybind_for_action(EdAction.USE_SHIELD_CELL).key)
+        self.assertIsNone(
+            service.find_keybind_for_action_or_routine(EdAction.USE_SHIELD_CELL).key
+        )
         self.assertFalse(service.is_bound(EdAction.USE_SHIELD_CELL))
 
     def test_should_mark_action_unbound_when_keyboard_key_needs_joystick_modifier(
@@ -334,7 +387,7 @@ class KeybindServiceTest(unittest.IsolatedAsyncioTestCase):
         service = self._make_service()
         service.load_keybinds()
 
-        await service.press_keys_for_action(EdAction.TOGGLE_FLIGHT_ASSIST)
+        await service.press_keys_for_action_or_routine(EdAction.TOGGLE_FLIGHT_ASSIST)
 
         self.keyboard.press.assert_called_once_with("z")
 
@@ -342,7 +395,7 @@ class KeybindServiceTest(unittest.IsolatedAsyncioTestCase):
         service = self._make_service()
         service.load_keybinds()
 
-        await service.press_keys_for_action(EdAction.LANDING_GEAR_TOGGLE)
+        await service.press_keys_for_action_or_routine(EdAction.LANDING_GEAR_TOGGLE)
 
         self.assertEqual(
             self.keyboard.mock_calls,
@@ -353,7 +406,7 @@ class KeybindServiceTest(unittest.IsolatedAsyncioTestCase):
         service = self._make_service()
         service.load_keybinds()
 
-        await service.press_keys_for_action(EdAction.NIGHT_VISION_TOGGLE)
+        await service.press_keys_for_action_or_routine(EdAction.NIGHT_VISION_TOGGLE)
 
         self.assertEqual(
             self.keyboard.mock_calls,
@@ -372,14 +425,14 @@ class KeybindServiceTest(unittest.IsolatedAsyncioTestCase):
 
         self.keyboard.press.side_effect = RuntimeError("press failed")
         with self.assertRaises(RuntimeError):
-            await service.press_keys_for_action(EdAction.LANDING_GEAR_TOGGLE)
+            await service.press_keys_for_action_or_routine(EdAction.LANDING_GEAR_TOGGLE)
 
         self.keyboard.keyUp.assert_called_once_with("shiftleft")
 
     async def test_press_keys_for_action_presses_nothing_when_action_is_unbound(self):
         service = self._load_service_with(SHIELD_CELL_ONLY_ON_JOYSTICK)
 
-        await service.press_keys_for_action(EdAction.USE_SHIELD_CELL)
+        await service.press_keys_for_action_or_routine(EdAction.USE_SHIELD_CELL)
 
         self.assertEqual(self.keyboard.mock_calls, [])
         self.game_window.bring_to_front.assert_not_awaited()
@@ -397,7 +450,7 @@ class KeybindServiceTest(unittest.IsolatedAsyncioTestCase):
         )
 
         self.keyboard.press.side_effect = lambda key: steps.append(f"press {key}")
-        await service.press_keys_for_action(EdAction.TOGGLE_FLIGHT_ASSIST)
+        await service.press_keys_for_action_or_routine(EdAction.TOGGLE_FLIGHT_ASSIST)
 
         self.assertEqual(steps, ["bring game to front", "press z"])
 
@@ -409,7 +462,7 @@ class KeybindServiceTest(unittest.IsolatedAsyncioTestCase):
         self.game_window.bring_to_front.return_value = False
 
         with self.assertRaises(GameWindowNotFoundException):
-            await service.press_keys_for_action(EdAction.LANDING_GEAR_TOGGLE)
+            await service.press_keys_for_action_or_routine(EdAction.LANDING_GEAR_TOGGLE)
 
         self.assertEqual(self.keyboard.mock_calls, [])
 
@@ -554,6 +607,142 @@ class KeybindServiceTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(last_status.is_warning)
         self.assertFalse(last_status.is_critical)
         self.assertEqual(last_status.message, "No keyboard key for: Use shield cell")
+
+    async def test_cold_start_yields_warning_when_routine_key_has_no_keyboard_key(
+        self,
+    ):
+        service = self._make_service()
+        tree = _binds_tree_with(UI_SELECT_ONLY_ON_JOYSTICK)
+
+        with patch("edceleste.services.keybinds_service.etree.parse") as mock_parse:
+            mock_parse.return_value = tree
+            statuses = [status async for status in service.cold_start()]
+
+        last_status = statuses[-1]
+        self.assertTrue(last_status.is_warning)
+        self.assertEqual(last_status.message, "No keyboard key for: UI select")
+
+    async def test_press_routine_key_presses_the_key_of_the_routine_action(self):
+        service = self._make_service()
+        service.load_keybinds()
+
+        await service.press_routine_key(RoutineAction.UI_SELECT)
+
+        self.keyboard.press.assert_called_once_with("space")
+
+    # --- hold a routine key ---
+
+    def _patch_sleep_to_write_into_keyboard_calls(self):
+        """asyncio.sleep does not wait, it only writes "slept(seconds)" into the
+        fake keyboard's calls, so a test sees the order: key down, wait, key up."""
+        sleep_patcher = patch(
+            "edceleste.services.keybinds_service.asyncio.sleep",
+            new=AsyncMock(side_effect=lambda seconds: self.keyboard.slept(seconds)),
+        )
+        mock_sleep = sleep_patcher.start()
+        self.addCleanup(sleep_patcher.stop)
+        return mock_sleep
+
+    async def test_hold_routine_key_holds_the_key_down_for_the_given_seconds(self):
+        self._patch_sleep_to_write_into_keyboard_calls()
+        service = self._make_service()
+        service.load_keybinds()
+
+        await service.hold_routine_key(RoutineAction.UI_SELECT, seconds=1.0)
+
+        self.assertEqual(
+            self.keyboard.mock_calls,
+            [call.keyDown("space"), call.slept(1.0), call.keyUp("space")],
+        )
+
+    async def test_hold_routine_key_lets_the_key_go_when_the_wait_fails(self):
+        mock_sleep = self._patch_sleep_to_write_into_keyboard_calls()
+        mock_sleep.side_effect = RuntimeError("routine cancelled")
+        service = self._make_service()
+        service.load_keybinds()
+
+        with self.assertRaises(RuntimeError):
+            await service.hold_routine_key(RoutineAction.UI_SELECT, seconds=1.0)
+
+        self.assertEqual(
+            self.keyboard.mock_calls, [call.keyDown("space"), call.keyUp("space")]
+        )
+
+    async def test_hold_routine_key_holds_modifier_around_the_held_key(self):
+        self._patch_sleep_to_write_into_keyboard_calls()
+        service = self._load_service_with(
+            b"<UI_Select>"
+            b'<Primary Device="Keyboard" Key="Key_Space">'
+            b'<Modifier Device="Keyboard" Key="Key_LeftShift" />'
+            b"</Primary>"
+            b"</UI_Select>"
+        )
+
+        await service.hold_routine_key(RoutineAction.UI_SELECT, seconds=0.5)
+
+        self.assertEqual(
+            self.keyboard.mock_calls,
+            [
+                call.keyDown("shiftleft"),
+                call.keyDown("space"),
+                call.slept(0.5),
+                call.keyUp("space"),
+                call.keyUp("shiftleft"),
+            ],
+        )
+
+    async def test_hold_routine_key_holds_nothing_when_key_is_unbound(self):
+        mock_sleep = self._patch_sleep_to_write_into_keyboard_calls()
+        service = self._load_service_with(UI_SELECT_ONLY_ON_JOYSTICK)
+
+        await service.hold_routine_key(RoutineAction.UI_SELECT, seconds=1.0)
+
+        self.assertEqual(self.keyboard.mock_calls, [])
+        mock_sleep.assert_not_awaited()
+
+    async def test_hold_routine_key_holds_nothing_when_game_window_not_found(self):
+        mock_sleep = self._patch_sleep_to_write_into_keyboard_calls()
+        self.game_window.bring_to_front = AsyncMock(return_value=False)
+        service = self._make_service()
+        service.load_keybinds()
+
+        with self.assertRaises(GameWindowNotFoundException):
+            await service.hold_routine_key(RoutineAction.UI_SELECT, seconds=1.0)
+
+        self.assertEqual(self.keyboard.mock_calls, [])
+        mock_sleep.assert_not_awaited()
+
+    # --- type text into the game ---
+
+    async def test_type_text_into_game_types_the_text_with_shift_for_capitals(self):
+        service = self._make_service()
+
+        await service.type_text_into_game("Sol")
+
+        self.keyboard.typewrite.assert_called_once_with(
+            "Sol", interval=0.02, auto_shift=True
+        )
+
+    async def test_type_text_into_game_brings_game_window_to_front_first(self):
+        order = Mock()
+        order.attach_mock(self.game_window.bring_to_front, "bring_to_front")
+        order.attach_mock(self.keyboard.typewrite, "typewrite")
+        service = self._make_service()
+
+        await service.type_text_into_game("Sol")
+
+        self.assertEqual(
+            [name for name, _, _ in order.mock_calls], ["bring_to_front", "typewrite"]
+        )
+
+    async def test_type_text_into_game_types_nothing_when_game_window_not_found(self):
+        self.game_window.bring_to_front = AsyncMock(return_value=False)
+        service = self._make_service()
+
+        with self.assertRaises(GameWindowNotFoundException):
+            await service.type_text_into_game("Sol")
+
+        self.keyboard.typewrite.assert_not_called()
 
 
 if __name__ == "__main__":
