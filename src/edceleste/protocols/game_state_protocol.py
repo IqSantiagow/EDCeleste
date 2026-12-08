@@ -4,11 +4,12 @@ from typing import Protocol
 from edceleste.services.models.game_events import GameEvent
 from edceleste.services.models.game_stats import GameStatsSnapshot
 from edceleste.services.models.market_stats import MarketSnapshot
+from edceleste.services.models.ship_card import ShipCardSnapshot
 from edceleste.services.models.system_factions import SystemFactionsSnapshot
 
 
 class GameStateProtocol(Protocol):
-    """The four stream_* methods are broadcasts: every call gets its own
+    """The five stream_* methods are broadcasts: every call gets its own
     queue, so two widgets can listen at the same time and both get every item.
     A stream never ends by itself. It stops listening when the caller stops
     iterating."""
@@ -46,6 +47,13 @@ class GameStateProtocol(Protocol):
         loading ends. No other event wakes it. While no system is known yet,
         is_system_known is False. A known system with no factions is
         unpopulated."""
+        ...
+
+    def stream_ship_card(self) -> AsyncGenerator[ShipCardSnapshot, None]:
+        """Yields the modules and the cargo of the ship at once, then a new
+        snapshot after a live Loadout, Repair, RepairAll, ModulesInfo.json or
+        Cargo.json, and once when a startup loading ends. No other event wakes
+        it. While no Loadout has come, is_loadout_known is False."""
         ...
 
     def get_game_stats(self) -> GameStatsSnapshot:

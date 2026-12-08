@@ -9,6 +9,8 @@ from edceleste.services.models.game_events import (
     GameEvent,
     GameScreen,
     LoadedGameEvent,
+    RepairAllEvent,
+    RepairEvent,
     StatusEvent,
     StatusFlags,
     StatusFuelModel,
@@ -19,6 +21,7 @@ from edceleste.services.models.startup_loading_finished_event import (
     StartupLoadingFinishedEvent,
 )
 from tests.projection.test_cargo_projection import make_cargo_event
+from tests.projection.test_loadout_projection import _loadout_event
 from tests.projection.test_market_projection import (
     make_docked_event,
     make_market_event,
@@ -521,6 +524,102 @@ class TestGameStateServiceSystemFactionsStream(unittest.IsolatedAsyncioTestCase)
         await stream.aclose()
 
         self.assertEqual(service._GameStateService__system_queue_watchers, [])
+
+
+class TestGameStateServiceShipCardStream(unittest.IsolatedAsyncioTestCase):
+    async def _started_stream(self, service: GameStateService):
+        """A stream that already gave its first snapshot."""
+        stream = service.stream_ship_card()
+        await stream.__anext__()
+        return stream
+
+    async def _waiting_for_next_snapshot(self, stream):
+        pending = asyncio.ensure_future(stream.__anext__())
+        await asyncio.sleep(0)
+        return pending
+
+    async def test_stream_ship_card_says_nothing_is_known_at_start(self):
+        service = GameStateService(Mock(spec=EventBus))
+        stream = service.stream_ship_card()
+
+        snapshot = await asyncio.wait_for(stream.__anext__(), 1)
+
+        self.assertFalse(snapshot.is_loadout_known)
+        self.assertFalse(snapshot.is_cargo_known)
+        self.assertEqual(snapshot.modules, ())
+        self.assertEqual(snapshot.cargo, ())
+        await stream.aclose()
+
+    async def test_stream_ship_card_yields_after_every_ship_card_event(self):
+        service = GameStateService(Mock(spec=EventBus))
+        stream = await self._started_stream(service)
+        events = (
+            _loadout_event(),
+            make_module_info_event(
+                [dict(Slot="MainEngines", Item="int_engine_size4_class3", Power=3.0)]
+            ),
+            make_cargo_event([dict(Name="gold", Name_Localised="Gold", Count=5)]),
+            RepairEvent(event="Repair", timestamp=datetime.now()),
+            RepairAllEvent(event="RepairAll", timestamp=datetime.now()),
+        )
+
+        for event in events:
+            with self.subTest(event=event.event):
+                pending = await self._waiting_for_next_snapshot(stream)
+
+                await service.process_event(event)
+
+                snapshot = await asyncio.wait_for(pending, 1)
+
+        self.assertTrue(snapshot.is_loadout_known)
+        self.assertTrue(snapshot.is_cargo_known)
+        self.assertEqual(len(snapshot.modules), 2)
+        self.assertEqual(snapshot.module_power[0].Power, 3.0)
+        self.assertEqual(snapshot.cargo[0].Count, 5)
+        self.assertEqual(snapshot.cargo_capacity, 24)
+        await stream.aclose()
+
+    async def test_stream_ship_card_is_not_woken_by_status_events(self):
+        service = GameStateService(Mock(spec=EventBus))
+        stream = await self._started_stream(service)
+        pending = await self._waiting_for_next_snapshot(stream)
+
+        await service.process_event(_status_event())
+        await asyncio.sleep(0)
+        self.assertFalse(pending.done())
+
+        # A Loadout does wake it, which also proves the stream is live.
+        await service.process_event(_loadout_event())
+        await asyncio.wait_for(pending, 1)
+        await stream.aclose()
+
+    async def test_stream_ship_card_yields_once_when_startup_loading_ends(self):
+        service = GameStateService(Mock(spec=EventBus))
+        stream = await self._started_stream(service)
+        pending = await self._waiting_for_next_snapshot(stream)
+        await service.process_event(_as_startup_loading(_loadout_event()))
+        await service.process_event(_as_startup_loading(make_cargo_event([])))
+        await asyncio.sleep(0)
+        self.assertFalse(pending.done())
+
+        await service.publish_game_state_after_startup_loading(
+            StartupLoadingFinishedEvent()
+        )
+
+        snapshot = await asyncio.wait_for(pending, 1)
+        self.assertTrue(snapshot.is_loadout_known)
+        self.assertTrue(snapshot.is_cargo_known)
+        second = await self._waiting_for_next_snapshot(stream)
+        self.assertFalse(second.done())
+        second.cancel()
+
+    async def test_stream_ship_card_unregisters_its_queue_when_closed(self):
+        service = GameStateService(Mock(spec=EventBus))
+        stream = await self._started_stream(service)
+
+        await stream.aclose()
+
+        self.assertEqual(service._GameStateService__ship_card_queue_watchers, [])
 
 
 class TestGameStateServiceProjectionText(unittest.IsolatedAsyncioTestCase):

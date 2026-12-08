@@ -48,12 +48,21 @@ class LoadoutFuelCapacityModel(IgnoreExtraFieldsModel):
     Reserve: float
 
 
+class LoadoutEngineeringModel(IgnoreExtraFieldsModel):
+    # The internal name, like "FSD_LongRange".
+    BlueprintName: str
+    Level: int
+    # Only when an experimental effect is applied.
+    ExperimentalEffect_Localised: Optional[str] = None
+
+
 class LoadoutModuleModel(IgnoreExtraFieldsModel):
     Slot: str
     Item: str
     On: bool
     Priority: int
     Health: float = 1.0
+    Engineering: Optional[LoadoutEngineeringModel] = None
 
 
 class LoadoutEvent(GameEvent):
@@ -71,6 +80,20 @@ class LoadoutEvent(GameEvent):
     FuelCapacity: LoadoutFuelCapacityModel
     Rebuy: int
     Modules: list[LoadoutModuleModel] = []
+
+
+class RepairEvent(GameEvent):
+    event: Literal["Repair"]
+    # What was repaired: module names like "$modularcargobaydoor_name;", or
+    # words like "Hull" and "Wear". The game writes Item or Items.
+    Item: str = ""
+    Items: list[str] = []
+    Cost: int = 0
+
+
+class RepairAllEvent(GameEvent):
+    event: Literal["RepairAll"]
+    Cost: int = 0
 
 
 class FSDJumpEvent(GameEvent):
@@ -482,6 +505,10 @@ class CargoItemModel(IgnoreExtraFieldsModel):
     Name: str
     Name_Localised: Optional[str] = None
     Count: int
+    # How many of Count are stolen.
+    Stolen: int = 0
+    # Only for cargo that belongs to a mission.
+    MissionID: Optional[int] = None
 
 
 class CargoEvent(GameEvent, NonJournalFileEvent):

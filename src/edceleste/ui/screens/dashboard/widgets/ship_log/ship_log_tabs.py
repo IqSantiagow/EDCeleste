@@ -3,6 +3,7 @@ from textual.widget import Widget
 from textual.widgets import Label, TabPane
 
 SHIP_LOG_TAB_LOG = "ship-log-tab-log"
+SHIP_LOG_TAB_SHIP = "ship-log-tab-ship"
 SHIP_LOG_TAB_STATION = "ship-log-tab-stn"
 SHIP_LOG_TAB_SYSTEM = "ship-log-tab-sys"
 
@@ -16,7 +17,7 @@ SHIP_LOG_TAB_LOG_KEY = "f1"
 # the tabs. Each one gets its own content in due course; for now they show a
 # placeholder.
 SHIP_LOG_PLACEHOLDER_TABS = (
-    ("SHIP", "ship-log-tab-ship", "f2"),
+    ("SHIP", SHIP_LOG_TAB_SHIP, "f2"),
     ("ENG", "ship-log-tab-eng", "f3"),
     ("STN", SHIP_LOG_TAB_STATION, "f4"),
     ("SYS", SHIP_LOG_TAB_SYSTEM, "f5"),

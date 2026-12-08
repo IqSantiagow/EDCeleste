@@ -34,6 +34,8 @@ from edceleste.services.models.game_events import (
     ReputationEvent,
     DiedEvent,
     ResurrectEvent,
+    RepairEvent,
+    RepairAllEvent,
 )
 
 logger = logging.getLogger(__name__)
@@ -68,6 +70,8 @@ class JournalEventType(str, Enum):
     Reputation = "Reputation"
     Died = "Died"
     Resurrect = "Resurrect"
+    Repair = "Repair"
+    RepairAll = "RepairAll"
     Unknown = "Unknown"
 
 
@@ -126,6 +130,8 @@ JournalEvent = Annotated[
         Annotated[ReputationEvent, Tag(JournalEventType.Reputation)],
         Annotated[DiedEvent, Tag(JournalEventType.Died)],
         Annotated[ResurrectEvent, Tag(JournalEventType.Resurrect)],
+        Annotated[RepairEvent, Tag(JournalEventType.Repair)],
+        Annotated[RepairAllEvent, Tag(JournalEventType.RepairAll)],
         Annotated[UnknownCheckedEvent, Tag(JournalEventType.Unknown)],
     ],
     Discriminator(event_discriminator),

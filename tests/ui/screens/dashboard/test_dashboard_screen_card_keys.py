@@ -13,6 +13,12 @@ from edceleste.ui.screens.dashboard.widgets.ship_log.ship_log_tabs import (
     SHIP_LOG_TAB_SYSTEM,
     SHIP_LOG_TABS_CLASS,
 )
+from edceleste.ui.screens.dashboard.widgets.ship_log.widget_ship_card import (
+    WidgetShipCard,
+)
+from edceleste.ui.screens.dashboard.widgets.ship_log.widget_ship_card_summary import (
+    WidgetShipCardSummary,
+)
 from edceleste.ui.screens.dashboard.widgets.ship_log.widget_station_market import (
     WidgetStationMarket,
 )
@@ -53,12 +59,16 @@ class DashboardApp(App):
 class DashboardCardKeysTest(unittest.IsolatedAsyncioTestCase):
     def run_dashboard(self):
         """Runs the dashboard without the DI container: the header becomes an
-        empty Static, the station and system cards do not stream."""
+        empty Static, the ship, station and system cards do not stream."""
         header_patch = patch(
             "edceleste.ui.screens.dashboard.dashboard_screen.AppHeader", Static
         )
         station_patch = patch.object(WidgetStationMarket, "stream_station_market")
         system_patch = patch.object(WidgetSystemCard, "stream_system_factions")
+        for ship_widget in (WidgetShipCard, WidgetShipCardSummary):
+            ship_patch = patch.object(ship_widget, "stream_ship_card")
+            self.addCleanup(ship_patch.stop)
+            ship_patch.start()
         self.addCleanup(system_patch.stop)
         self.addCleanup(header_patch.stop)
         self.addCleanup(station_patch.stop)

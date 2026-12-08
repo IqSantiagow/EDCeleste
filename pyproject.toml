@@ -93,7 +93,7 @@ edceleste = "edceleste.__main__:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-edceleste = ["ui/*.tcss"]
+edceleste = ["ui/*.tcss", "services/models/outfitting.csv"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

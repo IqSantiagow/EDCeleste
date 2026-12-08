@@ -10,10 +10,14 @@ from edceleste.ui.screens.dashboard.view_models.journal_log_view_model import (
 )
 from edceleste.ui.screens.dashboard.widgets.ship_log.ship_log_tabs import (
     SHIP_LOG_TAB_LOG,
+    SHIP_LOG_TAB_SHIP,
     SHIP_LOG_TAB_STATION,
     SHIP_LOG_TAB_SYSTEM,
     SHIP_LOG_TABS_CLASS,
     compose_placeholder_tab_panes,
+)
+from edceleste.ui.screens.dashboard.widgets.ship_log.widget_ship_card import (
+    WidgetShipCard,
 )
 from edceleste.ui.screens.dashboard.widgets.ship_log.widget_station_market import (
     WidgetStationMarket,
@@ -63,6 +67,7 @@ class WidgetShipLogExtendedPanel(Widget):
                 yield VerticalScroll(id=SCROLL_ID)
             yield from compose_placeholder_tab_panes(
                 {
+                    SHIP_LOG_TAB_SHIP: WidgetShipCard(),
                     SHIP_LOG_TAB_STATION: WidgetStationMarket(),
                     SHIP_LOG_TAB_SYSTEM: WidgetSystemCard(),
                 }

@@ -607,6 +607,107 @@ WidgetStationMarket {
 }
 
 /* ============================================================
+   Dashboard: ship card (WidgetShipCard, WidgetShipCardSummary)
+   ============================================================ */
+WidgetShipCard,
+WidgetShipCardSummary {
+    height: 1fr;
+}
+
+#ship-card-header {
+    height: 1;
+    padding: 0 0 0 1;
+    color: $primary;
+    text-style: bold;
+}
+
+#ship-card-loadout-table,
+#ship-card-cargo-table {
+    height: 1fr;
+    width: 1fr;
+    background: transparent;
+}
+
+#ship-card-loadout-table > .datatable--header,
+#ship-card-cargo-table > .datatable--header {
+    color: $font-muted-color;
+    background: transparent;
+    text-style: none;
+}
+
+#ship-card-loadout-table > .datatable--odd-row,
+#ship-card-cargo-table > .datatable--odd-row {
+    background: $panel;
+}
+
+#ship-card-loadout-table > .datatable--even-row,
+#ship-card-cargo-table > .datatable--even-row {
+    background: transparent;
+}
+
+#ship-card-loadout-table > .datatable--cursor,
+#ship-card-cargo-table > .datatable--cursor {
+    background: $primary 20%;
+}
+
+#ship-card-totals,
+#ship-card-hold {
+    height: 1;
+    padding: 0 0 0 1;
+}
+
+#ship-card-hold .ship-card-hold-label {
+    margin: 0 2 0 0;
+    color: $font-muted-color;
+}
+
+#ship-card-hold ThickProgressBar {
+    width: 20;
+    margin: 0 2 0 0;
+}
+
+#ship-summary-body,
+#ship-summary-damaged,
+WidgetDamagedModule {
+    height: auto;
+}
+
+#ship-summary-body {
+    padding: 0 1;
+}
+
+#ship-summary-header {
+    color: $primary;
+    text-style: bold;
+}
+
+#ship-summary-body Rule {
+    margin: 0;
+    color: $primary 30%;
+}
+
+.ship-summary-title {
+    color: $font-muted-color;
+}
+
+WidgetDamagedModule ThickProgressBar {
+    width: 24;
+}
+
+#ship-card-hold Bar,
+WidgetDamagedModule Bar {
+    width: 1fr;
+}
+
+#ship-card-hold Bar > .bar--bar,
+#ship-card-hold Bar > .bar--complete,
+WidgetDamagedModule Bar > .bar--bar,
+WidgetDamagedModule Bar > .bar--complete {
+    color: $primary;
+    background: $surface;
+}
+
+/* ============================================================
    Dashboard: system card (WidgetSystemCard)
    ============================================================ */
 WidgetSystemCard {

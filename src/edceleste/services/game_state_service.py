@@ -28,7 +28,13 @@ from edceleste.services.models.game_events import (
     MarketEvent,
     NonJournalFileEvent,
     UndockedEvent,
+    CargoEvent,
+    LoadoutEvent,
+    ModuleInfoEvent,
+    RepairAllEvent,
+    RepairEvent,
 )
+from edceleste.services.models.ship_card import ShipCardSnapshot
 from edceleste.services.models.game_state_changed_event import GameStateChangedEvent
 from edceleste.services.models.new_game_session_event import NewGameSessionEvent
 from edceleste.services.models.startup_loading_finished_event import (
@@ -54,6 +60,15 @@ class GameStateService:
     MARKET_CARD_EVENTS = (MarketEvent, DockedEvent, UndockedEvent, LocationEvent)
     # Only these two carry the factions of a system.
     SYSTEM_CARD_EVENTS = (FSDJumpEvent, LocationEvent)
+    # Only these change the SHIP card. Status.json is left out, as for the
+    # market card.
+    SHIP_CARD_EVENTS = (
+        LoadoutEvent,
+        ModuleInfoEvent,
+        CargoEvent,
+        RepairEvent,
+        RepairAllEvent,
+    )
 
     def __init__(self, event_bus: EventBus) -> None:
         """Builds one of every projection, all empty, and subscribes to the
@@ -80,6 +95,9 @@ class GameStateService:
         self.__system_queue_watchers: list[
             asyncio.Queue[GameEvent | StartupLoadingFinishedEvent]
         ] = []
+        self.__ship_card_queue_watchers: list[
+            asyncio.Queue[GameEvent | StartupLoadingFinishedEvent]
+        ] = []
 
         event_bus.subscribe(GameEvent, self.process_event)
         event_bus.subscribe(
@@ -98,6 +116,8 @@ class GameStateService:
         self.__loadout_projection = LoadoutProjection()
         self.__market_projection = MarketProjection()
         self.__system_factions_projection = SystemFactionsProjection()
+        self.__modules_projection = ModulesProjection()
+        self.__cargo_projection = CargoProjection()
         # The order of the parts in the game state text. "Who and where" first,
         # it is the context for everything else.
         self.__projections: list[Projection] = [
@@ -107,8 +127,8 @@ class GameStateService:
             self.__ship_projection,
             self.__fuel_projection,
             self.__loadout_projection,
-            ModulesProjection(),
-            CargoProjection(),
+            self.__modules_projection,
+            self.__cargo_projection,
             self.__market_projection,
             self.__system_factions_projection,
         ]
@@ -141,7 +161,8 @@ class GameStateService:
            - journal events -> stream_journal_events,
            - side file events (Status.json, Market.json) -> stream_game_stats,
            - market card events -> stream_market,
-           - system card events -> stream_system_factions.
+           - system card events -> stream_system_factions,
+           - ship card events -> stream_ship_card.
         4. Rebuilds the game state text from all projections.
         5. Publishes GameStateChangedEvent with that text, so LLMService has it
            for the next prompt.
@@ -172,6 +193,10 @@ class GameStateService:
             for system_watcher in self.__system_queue_watchers:
                 system_watcher.put_nowait(event)
 
+        if isinstance(event, self.SHIP_CARD_EVENTS):
+            for ship_card_watcher in self.__ship_card_queue_watchers:
+                ship_card_watcher.put_nowait(event)
+
         await self.__rebuild_game_state_text_and_publish_it()
 
     async def publish_game_state_after_startup_loading(
@@ -183,9 +208,9 @@ class GameStateService:
         The projections already hold that state, but nobody was told, because
         process_event stays silent during the loading. Returns nothing.
 
-        1. Wakes up the stats stream, the market stream and the system
-           factions stream once, so a dashboard that opened before the loading
-           ended draws the loaded state.
+        1. Wakes up the stats stream, the market stream, the system factions
+           stream and the ship card stream once, so a dashboard that opened
+           before the loading ended draws the loaded state.
            finished_event is only the item put in their queues, its content
            is not used.
         2. Rebuilds the game state text and publishes GameStateChangedEvent,
@@ -204,6 +229,7 @@ class GameStateService:
             self.__status_queue_watchers
             + self.__market_queue_watchers
             + self.__system_queue_watchers
+            + self.__ship_card_queue_watchers
         ):
             watcher.put_nowait(finished_event)
 
@@ -428,3 +454,48 @@ class GameStateService:
                 yield self.__build_system_factions_snapshot()
         finally:
             self.__system_queue_watchers.remove(queue)
+
+    def __build_ship_card_snapshot(self) -> ShipCardSnapshot:
+        """A new frozen ShipCardSnapshot of what is known now, later events do
+        not change it:
+        - from the last Loadout: ship type, name and ident, the modules with
+          their health and engineering, unladen mass, max jump range, rebuy
+          cost and cargo capacity,
+        - from ModulesInfo.json: the power draw of the modules,
+        - from Cargo.json: what is in the hold.
+        is_loadout_known stays False until the first Loadout and is_cargo_known
+        until Cargo.json has been read. Until then the lists are empty, the
+        texts are "" and the numbers are 0."""
+        loadout = self.__loadout_projection
+        return ShipCardSnapshot(
+            is_loadout_known=loadout.has_read_loadout,
+            ship_type=loadout.ship_type,
+            ship_name=loadout.ship_name,
+            ship_ident=loadout.ship_ident,
+            modules=tuple(loadout.modules),
+            module_power=tuple(self.__modules_projection.modules),
+            unladen_mass=loadout.unladen_mass,
+            max_jump_range=loadout.max_jump_range,
+            rebuy_cost=loadout.rebuy_cost,
+            is_cargo_known=self.__cargo_projection.has_read_cargo_file,
+            cargo=tuple(self.__cargo_projection.inventory),
+            cargo_capacity=loadout.cargo_capacity,
+        )
+
+    async def stream_ship_card(self) -> AsyncGenerator[ShipCardSnapshot, None]:
+        """Never ends on its own. Yields the current SHIP card data right away,
+        then a fresh snapshot only after a live SHIP_CARD_EVENTS event, and once
+        when a startup loading ends.
+
+        Every caller gets its own queue, removed again when the caller stops
+        iterating.
+        """
+        queue: asyncio.Queue = asyncio.Queue()
+        self.__ship_card_queue_watchers.append(queue)
+        try:
+            yield self.__build_ship_card_snapshot()
+            while True:
+                await queue.get()
+                yield self.__build_ship_card_snapshot()
+        finally:
+            self.__ship_card_queue_watchers.remove(queue)
