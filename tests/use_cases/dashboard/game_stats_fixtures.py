@@ -6,6 +6,7 @@ tests would otherwise repeat the same large snapshot setup over and over.
 
 from collections.abc import AsyncGenerator
 
+from edceleste.services.models.game_events import LoadoutModuleModel
 from edceleste.services.models.game_stats import (
     FlightDriveStats,
     GameStatsSnapshot,
@@ -14,16 +15,22 @@ from edceleste.services.models.game_stats import (
     ShipStats,
 )
 from edceleste.services.models.market_stats import MarketSnapshot
+from edceleste.services.models.ship_card import ShipCardSnapshot
 from edceleste.services.models.system_factions import SystemFactionsSnapshot
 
 
 class FakeGameStateProtocol:
     def __init__(
-        self, game_stats_snapshots=None, market_snapshots=None, system_snapshots=None
+        self,
+        game_stats_snapshots=None,
+        market_snapshots=None,
+        system_snapshots=None,
+        ship_card_snapshots=None,
     ):
         self.game_stats_snapshots = game_stats_snapshots or []
         self.market_snapshots = market_snapshots or []
         self.system_snapshots = system_snapshots or []
+        self.ship_card_snapshots = ship_card_snapshots or []
 
     async def stream_game_stats(self) -> AsyncGenerator[GameStatsSnapshot, None]:
         for snapshot in self.game_stats_snapshots:
@@ -37,6 +44,10 @@ class FakeGameStateProtocol:
         self,
     ) -> AsyncGenerator[SystemFactionsSnapshot, None]:
         for snapshot in self.system_snapshots:
+            yield snapshot
+
+    async def stream_ship_card(self) -> AsyncGenerator[ShipCardSnapshot, None]:
+        for snapshot in self.ship_card_snapshots:
             yield snapshot
 
 
@@ -63,6 +74,31 @@ def make_system_snapshot(**overrides) -> SystemFactionsSnapshot:
     )
     defaults.update(overrides)
     return SystemFactionsSnapshot(**defaults)  # type: ignore
+
+
+def make_loadout_module(slot: str, item: str, **overrides) -> LoadoutModuleModel:
+    fields = dict(Slot=slot, Item=item, On=True, Priority=0, Health=1.0)
+    fields.update(overrides)
+    return LoadoutModuleModel(**fields)  # type: ignore
+
+
+def make_ship_card_snapshot(**overrides) -> ShipCardSnapshot:
+    defaults = dict(
+        is_loadout_known=True,
+        ship_type="cobramkiii",
+        ship_name="Celeste",
+        ship_ident="CE-01",
+        modules=(),
+        module_power=(),
+        unladen_mass=180.7,
+        max_jump_range=18.52,
+        rebuy_cost=43151,
+        is_cargo_known=True,
+        cargo=(),
+        cargo_capacity=24,
+    )
+    defaults.update(overrides)
+    return ShipCardSnapshot(**defaults)  # type: ignore
 
 
 def make_player_stats(**overrides) -> PlayerStats:

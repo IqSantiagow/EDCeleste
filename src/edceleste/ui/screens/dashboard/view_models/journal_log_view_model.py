@@ -24,6 +24,8 @@ from edceleste.services.models.game_events import (
     PromotionEvent,
     RankEvent,
     RefuelAllEvent,
+    RepairAllEvent,
+    RepairEvent,
     ReputationEvent,
     ReservoirReplenishedEvent,
     ResurrectEvent,
@@ -192,6 +194,11 @@ def _details_loadout(event: LoadoutEvent) -> str:
     )
 
 
+def _details_repair(event: RepairEvent | RepairAllEvent) -> str:
+    """Like "Repaired · 1 284 CR"."""
+    return f"Repaired · {format_thousands(event.Cost)} CR"
+
+
 def _details_loaded_game(event: LoadedGameEvent) -> str:
     """Like "<commander> · <ship name> · 1 284 CR"."""
     return (
@@ -294,6 +301,8 @@ _DETAILS_BUILDERS: dict[type, Callable] = {
     RefuelAllEvent: _details_refuel_all,
     ReservoirReplenishedEvent: _details_reservoir_replenished,
     LoadoutEvent: _details_loadout,
+    RepairEvent: _details_repair,
+    RepairAllEvent: _details_repair,
     LoadedGameEvent: _details_loaded_game,
     CommanderEvent: _details_commander,
     RankEvent: _details_rank,
@@ -330,6 +339,8 @@ _CATEGORIES: dict[type, str] = {
     RefuelAllEvent: CATEGORY_OTHER,
     ReservoirReplenishedEvent: CATEGORY_OTHER,
     LoadoutEvent: CATEGORY_OTHER,
+    RepairEvent: CATEGORY_OTHER,
+    RepairAllEvent: CATEGORY_OTHER,
     # OTHER - pilot account and session
     LoadedGameEvent: CATEGORY_OTHER,
     CommanderEvent: CATEGORY_OTHER,

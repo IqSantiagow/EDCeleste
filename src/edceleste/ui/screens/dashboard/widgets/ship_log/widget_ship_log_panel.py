@@ -10,8 +10,12 @@ from edceleste.ui.screens.dashboard.view_models.journal_log_view_model import (
 )
 from edceleste.ui.screens.dashboard.widgets.ship_log.ship_log_tabs import (
     SHIP_LOG_TAB_LOG,
+    SHIP_LOG_TAB_SHIP,
     SHIP_LOG_TABS_CLASS,
     compose_placeholder_tab_panes,
+)
+from edceleste.ui.screens.dashboard.widgets.ship_log.widget_ship_card_summary import (
+    WidgetShipCardSummary,
 )
 from edceleste.ui.screens.dashboard.widgets.ship_log.widget_ship_log_filter_bar import (
     FILTER_ALL,
@@ -44,7 +48,9 @@ class WidgetShipLogPanel(Widget):
             with TabPane("LOG", id=SHIP_LOG_TAB_LOG):
                 yield WidgetShipLogFilterBar()
                 yield VerticalScroll(id="ship-log-scroll")
-            yield from compose_placeholder_tab_panes()
+            yield from compose_placeholder_tab_panes(
+                {SHIP_LOG_TAB_SHIP: WidgetShipCardSummary()}
+            )
 
     def on_mount(self) -> None:
         self.call_after_refresh(self.rebuild_rows)

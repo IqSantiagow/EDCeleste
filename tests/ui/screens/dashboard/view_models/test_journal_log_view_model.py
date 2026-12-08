@@ -15,6 +15,7 @@ from edceleste.services.models.game_events import (
     PromotionEvent,
     RankEvent,
     RefuelAllEvent,
+    RepairEvent,
     StartJumpEvent,
     StatusEvent,
     UndockedEvent,
@@ -72,6 +73,13 @@ class TestJournalLogViewModelDetails(unittest.TestCase):
         view_model = JournalLogViewModel.from_event(event)
 
         self.assertEqual(view_model.details, "Topped off · 1 284 CR")
+
+    def test_repair_row_shows_the_cost(self):
+        event = RepairEvent(event="Repair", timestamp=datetime.now(), Cost=1554)
+
+        view_model = JournalLogViewModel.from_event(event)
+
+        self.assertEqual(view_model.details, "Repaired · 1 554 CR")
 
     def test_promotion_details_translate_rank_number_to_name(self):
         event = PromotionEvent(event="Promotion", timestamp=datetime.now(), Explore=5)

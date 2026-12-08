@@ -8,6 +8,9 @@ from edceleste.ui.screens.dashboard.view_models.game_stats_view_model import (
 from edceleste.ui.screens.dashboard.view_models.journal_log_view_model import (
     JournalLogViewModel,
 )
+from edceleste.ui.screens.dashboard.view_models.ship_card_view_model import (
+    ShipCardViewModel,
+)
 from edceleste.use_cases.dashboard.send_pilot_message_use_case import (
     SendPilotMessageUseCase,
 )
@@ -23,6 +26,9 @@ from edceleste.use_cases.dashboard.stream_llm_responses_use_case import (
 )
 from edceleste.use_cases.dashboard.stream_navigation_stats_use_case import (
     StreamNavigationStatsUseCase,
+)
+from edceleste.use_cases.dashboard.stream_ship_card_use_case import (
+    StreamShipCardUseCase,
 )
 from edceleste.use_cases.dashboard.stream_ship_stats_use_case import (
     StreamShipStatsUseCase,
@@ -66,6 +72,7 @@ class EdDashboardRepository:
         stream_ship_stats_usecase: StreamShipStatsUseCase,
         stream_station_market_usecase: StreamStationMarketUseCase,
         stream_system_factions_usecase: StreamSystemFactionsUseCase,
+        stream_ship_card_usecase: StreamShipCardUseCase,
     ) -> None:
         """The dashboard's only way to the services. Every method below just
         calls one use case, so the widgets never know a use case or a
@@ -84,6 +91,7 @@ class EdDashboardRepository:
         self.stream_ship_stats_usecase = stream_ship_stats_usecase
         self.stream_station_market_usecase = stream_station_market_usecase
         self.stream_system_factions_usecase = stream_system_factions_usecase
+        self.stream_ship_card_usecase = stream_ship_card_usecase
 
     def stream_journal_events(self) -> AsyncGenerator[JournalLogViewModel, None]:
         """Never ends. One ship log row for every new journal event, older
@@ -154,3 +162,9 @@ class EdDashboardRepository:
         """Never ends. The current SYS card at once, then a new one only after
         FSDJump or Location. Read by WidgetSystemCard."""
         return self.stream_system_factions_usecase()
+
+    def stream_ship_card(self) -> AsyncGenerator[ShipCardViewModel, None]:
+        """Never ends. The current SHIP card at once, then a new one only after
+        Loadout, Repair, RepairAll, ModulesInfo.json or Cargo.json. Read by
+        WidgetShipCard and WidgetShipCardSummary."""
+        return self.stream_ship_card_usecase()
