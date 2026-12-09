@@ -13,7 +13,13 @@ from edceleste.services.keybinds_service import KeybindService
 from edceleste.services.models.game_stats import GameStatsSnapshot
 from edceleste.services.models.keybinds_model import EdAction
 from edceleste.services.models.reply_text import REPLY_TEXTS
+from edceleste.services.models.routine_name import RoutineName
+from edceleste.services.models.routine_result import RoutineResult
 from edceleste.services.models.settings_model import GameActionsModel, SettingsModel
+from edceleste.services.routine_runner import (
+    RoutineException,
+    RoutineRunner,
+)
 from edceleste.services.settings_service import SettingsService
 from tests.use_cases.dashboard.game_stats_fixtures import (
     make_game_stats_snapshot,
@@ -63,6 +69,7 @@ class TestPerformGameAction(unittest.IsolatedAsyncioTestCase):
             keybind_service=self.keybind_service,
             settings_service=self.settings_service,
             game_state_protocol=self.game_state_protocol,
+            routine_runner=Mock(spec=RoutineRunner),
         )
 
     async def test_should_press_keys_for_known_action_value(self):
@@ -150,6 +157,7 @@ class TestPerformGameActionAvailability(unittest.IsolatedAsyncioTestCase):
             keybind_service=self.keybind_service,
             settings_service=self.settings_service,
             game_state_protocol=self.game_state_protocol,
+            routine_runner=Mock(spec=RoutineRunner),
         )
 
     async def assert_refused_in_each_state(
@@ -295,6 +303,82 @@ class TestPerformGameActionAvailability(unittest.IsolatedAsyncioTestCase):
         )
 
 
+class TestPerformGameActionRoutines(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.keybind_service = Mock(spec=KeybindService)
+        self.settings_service = Mock(spec=SettingsService)
+        self.set_game_actions(enabled=True)
+        self.routine_runner = Mock(spec=RoutineRunner)
+        self.routine_runner.run_routine = AsyncMock(
+            return_value=RoutineResult("Docking granted")
+        )
+        self.tool = PerformGameAction(
+            keybind_service=self.keybind_service,
+            settings_service=self.settings_service,
+            game_state_protocol=Mock(spec=GameStateProtocol),
+            routine_runner=self.routine_runner,
+        )
+
+    def set_game_actions(self, enabled: bool):
+        self.settings_service.get_settings.return_value = Mock(
+            spec=SettingsModel,
+            game_actions=GameActionsModel(enabled=enabled),
+        )
+
+    async def request_docking(self):
+        return await self.tool.perform_game_action(RoutineName.REQUEST_DOCKING)
+
+    async def test_should_run_a_routine_through_the_runner(self):
+        result = await self.request_docking()
+
+        self.routine_runner.run_routine.assert_awaited_once_with(
+            RoutineName.REQUEST_DOCKING
+        )
+        self.keybind_service.press_keys_for_action_or_routine.assert_not_called()
+        self.assertEqual(result.return_value, "Docking granted")
+        self.assertEqual(
+            result.metadata, {"is_error": False, "ship_already_says_it": False}
+        )
+
+    async def test_should_pass_on_that_the_ship_already_says_the_result(self):
+        self.routine_runner.run_routine.return_value = RoutineResult(
+            "Docking granted", ship_already_says_it=True
+        )
+
+        result = await self.request_docking()
+
+        self.assertTrue(result.metadata["ship_already_says_it"])
+
+    async def test_should_not_run_a_routine_when_game_actions_are_disabled(self):
+        self.set_game_actions(enabled=False)
+
+        result = await self.request_docking()
+
+        self.routine_runner.run_routine.assert_not_awaited()
+        self.assertEqual(result.return_value, "Game actions are disabled by the user.")
+        self.assertEqual(result.metadata, {"is_error": True})
+
+    async def test_should_return_the_reason_of_a_failed_routine_as_an_error(self):
+        failures = {
+            RoutineException("The ship is docked."): "The ship is docked.",
+            RuntimeError("Left panel was closed"): "Left panel was closed",
+            GameWindowNotFoundException(): (
+                "Game window not found, the routine was stopped."
+            ),
+            KeyError("UI_Select"): (
+                "Game actions are not available: the keybindings are not loaded."
+            ),
+        }
+        for error, reason in failures.items():
+            with self.subTest(error=type(error).__name__):
+                self.routine_runner.run_routine.side_effect = error
+
+                result = await self.request_docking()
+
+                self.assertEqual(result.return_value, reason)
+                self.assertEqual(result.metadata, {"is_error": True})
+
+
 class TestPerformGameActionSchema(unittest.TestCase):
     """The tool no longer hand writes a JSON schema, pydantic_ai builds it."""
 
@@ -303,6 +387,7 @@ class TestPerformGameActionSchema(unittest.TestCase):
             keybind_service=Mock(spec=KeybindService),
             settings_service=Mock(spec=SettingsService),
             game_state_protocol=Mock(spec=GameStateProtocol),
+            routine_runner=Mock(spec=RoutineRunner),
         )
         registered_tool = ToolRegister(groups=[self.tool]).get_tools()[0]
         self.pydantic_tool = Tool(registered_tool.func, name=registered_tool.name)
@@ -317,6 +402,14 @@ class TestPerformGameActionSchema(unittest.TestCase):
         schema = self.pydantic_tool.function_schema.json_schema
 
         self.assertEqual(schema["required"], ["action"])
+
+    def test_should_list_every_routine_in_the_schema(self):
+        schema = self.pydantic_tool.function_schema.json_schema
+
+        self.assertEqual(
+            schema["$defs"]["RoutineName"]["enum"],
+            [routine.value for routine in RoutineName],
+        )
 
     def test_should_list_every_ed_action_in_the_schema(self):
         schema = self.pydantic_tool.function_schema.json_schema

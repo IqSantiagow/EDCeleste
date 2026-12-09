@@ -93,6 +93,9 @@ INSTINCT_MODEL_BYTES = 23_514_671
 class FakeKeyboard:
     def __init__(self) -> None:
         self.keyboard_log: list[str] = []
+        # What the game does when a key is let go, e.g. it opens a panel. A test
+        # sets it, without it the keys are only remembered
+        self.when_key_is_let_go: Callable[[str], None] | None = None
 
     def keyDown(self, key: str) -> None:
         self.keyboard_log.append(f"keyDown {key}")
@@ -102,6 +105,8 @@ class FakeKeyboard:
 
     def keyUp(self, key: str) -> None:
         self.keyboard_log.append(f"keyUp {key}")
+        if self.when_key_is_let_go is not None:
+            self.when_key_is_let_go(key)
 
 
 class FakeWindowsApiWithGameInFront:

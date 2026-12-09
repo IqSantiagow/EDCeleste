@@ -254,6 +254,60 @@ class LLMServiceTest(unittest.IsolatedAsyncioTestCase):
         ]
         self.assertEqual(published_texts, ["First", "Second"])
 
+    async def _spoken_texts_of_one_turn(self, blocks: list) -> list[str]:
+        """Runs one turn made of the blocks and returns what went to speech."""
+        self.event_bus.publish = AsyncMock()
+        self.mock_stream_agent_response.side_effect = _make_agent_stream_of(blocks)
+        self.llm_service.add_llm_request_to_queue("Test message")
+
+        # THINKING, the blocks, IDLE
+        await self._collect_stream_items(len(blocks) + 2)
+
+        return [call.args[0].text for call in self.event_bus.publish.await_args_list]
+
+    async def test_should_not_speak_after_a_result_the_ship_already_says(self):
+        spoken_texts = await self._spoken_texts_of_one_turn(
+            [
+                AgentText(content="Requesting docking"),
+                ToolResult(
+                    content="Docking granted",
+                    is_error=False,
+                    ship_already_says_it=True,
+                ),
+                AgentText(content="Docking granted, Commander"),
+            ]
+        )
+
+        self.assertEqual(spoken_texts, ["Requesting docking"])
+
+    async def test_should_speak_after_an_ordinary_tool_result(self):
+        spoken_texts = await self._spoken_texts_of_one_turn(
+            [
+                ToolResult(content="No station answered", is_error=False),
+                AgentText(content="No station answered, Commander"),
+            ]
+        )
+
+        self.assertEqual(spoken_texts, ["No station answered, Commander"])
+
+    async def test_should_speak_again_in_the_turn_after_a_muted_one(self):
+        await self._spoken_texts_of_one_turn(
+            [
+                ToolResult(
+                    content="Docking granted",
+                    is_error=False,
+                    ship_already_says_it=True,
+                ),
+                AgentText(content="Docking granted, Commander"),
+            ]
+        )
+
+        spoken_texts = await self._spoken_texts_of_one_turn(
+            [AgentText(content="Landing gear is down")]
+        )
+
+        self.assertEqual(spoken_texts, ["Landing gear is down"])
+
     async def test_should_yield_agent_text_before_speaking_it(self):
         # Speaking blocks the turn, so COMMS has to get the text first - otherwise
         # the entry shows up only after Celeste stopped talking.
@@ -988,6 +1042,23 @@ class TestLLMServiceEventMapping(unittest.TestCase):
         self.assertEqual(
             self.llm_service._LLMService__to_message_block(event),
             ToolResult(content="Performed game action: Supercruise", is_error=False),
+        )
+
+    def test_should_read_that_the_ship_already_says_the_result(self):
+        event = FunctionToolResultEvent(
+            part=ToolReturnPart(
+                tool_name="perform_game_action",
+                content="Docking granted",
+                tool_call_id="call-1",
+                metadata={"is_error": False, "ship_already_says_it": True},
+            )
+        )
+
+        self.assertEqual(
+            self.llm_service._LLMService__to_message_block(event),
+            ToolResult(
+                content="Docking granted", is_error=False, ship_already_says_it=True
+            ),
         )
 
     def test_should_treat_a_retry_prompt_as_a_failed_tool_result(self):

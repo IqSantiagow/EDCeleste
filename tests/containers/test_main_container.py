@@ -9,6 +9,7 @@ import yaml
 from dependency_injector import providers
 
 from edceleste.containers.main_container import Container
+from edceleste.services.models.routine_name import RoutineName
 from edceleste.services.models.settings_model import ExternalApisModel, SettingsModel
 from edceleste.services.settings_service import SettingsService
 
@@ -113,6 +114,18 @@ class TestMainContainer(unittest.TestCase):
         # test would pass for the wrong reason.
         with self.assertRaisesRegex(FileNotFoundError, "No config.yaml file found"):
             Container().settings_service()
+
+
+class TestRoutinesInContainer(unittest.TestCase):
+    def test_every_routine_name_has_a_routine_in_the_runner(self):
+        """A name without a routine is offered to the LLM and then refused."""
+        container = Container()
+        container.keybinds_service.override(providers.Object(Mock()))
+        container.game_state_service.override(providers.Object(Mock()))
+
+        routine_runner = container.routine_runner()
+
+        self.assertEqual(set(routine_runner._routines), set(RoutineName))
 
 
 class TestEdsmToolContainerIntegration(unittest.IsolatedAsyncioTestCase):

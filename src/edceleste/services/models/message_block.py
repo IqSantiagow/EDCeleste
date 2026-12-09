@@ -28,6 +28,8 @@ class ToolResult:
 
     content: str | list[dict[str, Any]] | None
     is_error: bool = False
+    # The ship says this result itself, so Celeste does not say it again
+    ship_already_says_it: bool = False
 
 
 @dataclass

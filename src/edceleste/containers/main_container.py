@@ -3,9 +3,14 @@ from dependency_injector import containers, providers
 
 from edceleste.adapters.tools.edsm_tools import EdsmTools
 from edceleste.adapters.tools.perform_game_action import PerformGameAction
+from edceleste.adapters.tools.routines.request_docking_routine import (
+    RequestDockingRoutine,
+)
 from edceleste.adapters.tools.spansh_tools import SpanshTools
 from edceleste.adapters.tools.tool_register import ToolRegister
 from edceleste.services.event_bus import EventBus
+from edceleste.services.models.routine_name import RoutineName
+from edceleste.services.routine_runner import RoutineRunner
 from edceleste.services.event_reactions_service import EventReactionsService
 from edceleste.services.game_state_service import GameStateService
 from edceleste.services.game_watcher_service import GameWatcherService
@@ -191,6 +196,17 @@ class Container(containers.DeclarativeContainer):
         game_window=game_window,
     )
 
+    request_docking_routine = providers.Singleton(
+        RequestDockingRoutine,
+        keybinds_service=keybinds_service,
+        game_state_service=game_state_service,
+    )
+
+    routine_runner = providers.Singleton(
+        RoutineRunner,
+        routines=providers.Dict({RoutineName.REQUEST_DOCKING: request_docking_routine}),
+    )
+
     hotkey_service = providers.Singleton(HotkeyService)
 
     perform_game_action = providers.Singleton(
@@ -198,6 +214,7 @@ class Container(containers.DeclarativeContainer):
         keybind_service=keybinds_service,
         settings_service=settings_service,
         game_state_protocol=game_state_service,
+        routine_runner=routine_runner,
     )
 
     edsm_http_client_factory = providers.Object(httpx.AsyncClient)
