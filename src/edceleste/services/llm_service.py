@@ -152,7 +152,8 @@ class LLMService:
         2. Sends the message to the agent. The agent gets the history on top.
         3. Yields every block (text, tool call, tool result, thinking) to the UI
            and, after yielding, publishes every AgentText as TTSEvent, so Celeste
-           says it out loud.
+           says it out loud. Exception: after a ToolResult with
+           ship_already_says_it the rest of the turn is shown but not spoken.
 
         The history is saved by __stream_agent_response() when the run ends. On
         error (network, provider, a tool) the history stays as it was, so a
@@ -172,12 +173,20 @@ class LLMService:
 
             return
 
+        is_answer_already_said_by_ship = False
+
         try:
             async for response in self.__stream_agent_response(message):
                 yield response
 
+                if isinstance(response, ToolResult) and response.ship_already_says_it:
+                    is_answer_already_said_by_ship = True
+
                 # Speaking blocks the turn, so the text reaches COMMS first.
-                if isinstance(response, AgentText):
+                if (
+                    isinstance(response, AgentText)
+                    and not is_answer_already_said_by_ship
+                ):
                     await self.__event_bus.publish(TTSEvent(response.content))
 
         except Exception as e:
@@ -297,11 +306,14 @@ class LLMService:
         )
 
     def __to_tool_result(self, part: ToolReturnPart | RetryPromptPart) -> ToolResult:
-        """RetryPromptPart means pydantic_ai rejected the tool call (bad
+        """Returns the ToolResult of the tool call, its content is what the tool
+        returned. RetryPromptPart means pydantic_ai rejected the tool call (bad
         arguments, unknown tool) and asks the LLM to try again, so it is shown
         as an error. A normal ToolReturnPart is an error only when the tool put
-        "is_error" in its metadata. Writes the result to the log file, COMMS does
-        not show it."""
+        "is_error" in its metadata, and it says the ship speaks the answer itself
+        only when it put "ship_already_says_it" there. Both are False when the
+        tool gave no metadata. Writes the result to the log file, COMMS does not
+        show it."""
         if isinstance(part, RetryPromptPart):
             logger.warning("LLM tool call rejected: %s", part.model_response())
             return ToolResult(content=part.model_response(), is_error=True)
@@ -313,6 +325,7 @@ class LLMService:
         return ToolResult(
             content=part.content,  # type: ignore
             is_error=is_error,
+            ship_already_says_it=bool(metadata.get("ship_already_says_it")),
         )
 
     def __build_tools(self) -> list[Tool]:

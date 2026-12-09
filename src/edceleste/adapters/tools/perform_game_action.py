@@ -8,6 +8,8 @@ from edceleste.services.exceptions.game_window_exception import (
 from edceleste.services.keybinds_service import KeybindService
 from edceleste.services.models.game_stats import GameStatsSnapshot
 from edceleste.services.models.keybinds_model import EdAction
+from edceleste.services.models.routine_name import RoutineName
+from edceleste.services.routine_runner import RoutineException, RoutineRunner
 from edceleste.services.settings_service import SettingsService
 
 
@@ -17,12 +19,14 @@ class PerformGameAction:
         keybind_service: KeybindService,
         settings_service: SettingsService,
         game_state_protocol: GameStateProtocol,
+        routine_runner: RoutineRunner,
     ) -> None:
         """Only stores the dependencies. The game_actions switch is read on
         every perform_game_action(), so turning it off works without a reload."""
         self.keybind_service = keybind_service
         self.settings_service = settings_service
         self.game_state_protocol = game_state_protocol
+        self.routine_runner = routine_runner
 
     # pydantic_ai sends the docstring below to the LLM as the tool description,
     # so it is written for the LLM, not for us. How it works: presses the key
@@ -35,15 +39,20 @@ class PerformGameAction:
     # unavailable=True and the reason as the text, nothing is pressed. The
     # LLM tells the pilot the reason in its own words, Instinct says the same
     # text as its reply. Any other error from KeybindService is raised as it is.
+    # A RoutineName goes to the RoutineRunner instead (see _run_routine), only
+    # the game actions switch is checked before it.
     @ToolRegister.register_tool(
         name="perform_game_action",
         readable_name="Perform Game Action",
         param_name="action",
     )
-    async def perform_game_action(self, action: EdAction) -> ToolReturn:
+    async def perform_game_action(self, action: EdAction | RoutineName) -> ToolReturn:
         """Perform a game action based on the provided type of action"""
         if not self.settings_service.get_settings().game_actions.enabled:
             return self._error("Game actions are disabled by the user.")
+
+        if isinstance(action, RoutineName):
+            return await self._run_routine(action)
 
         try:
             is_bound = self.keybind_service.is_bound(action)
@@ -72,6 +81,32 @@ class PerformGameAction:
         return ToolReturn(
             return_value=f"Performed game action: {action.value}",
             metadata={"is_error": False},
+        )
+
+    async def _run_routine(self, name: RoutineName) -> ToolReturn:
+        """Runs the routine through the RoutineRunner, which presses keys in
+        the game and can take half a minute. Returns the message of the routine.
+        The metadata "ship_already_says_it" is taken from the routine, when
+        True LLMService does not speak the reply of the LLM.
+        A refused or stopped routine, a missing game window and keybindings
+        that are not loaded come back as an error ToolReturn with the reason."""
+        try:
+            result = await self.routine_runner.run_routine(name)
+        except KeyError:
+            return self._error(
+                "Game actions are not available: the keybindings are not loaded."
+            )
+        except GameWindowNotFoundException:
+            return self._error("Game window not found, the routine was stopped.")
+        except (RoutineException, RuntimeError) as error:
+            return self._error(str(error))
+
+        return ToolReturn(
+            return_value=result.message,
+            metadata={
+                "is_error": False,
+                "ship_already_says_it": result.ship_already_says_it,
+            },
         )
 
     def get_unavailable_reason(
@@ -134,7 +169,9 @@ class PerformGameAction:
 
     @staticmethod
     def _error(message: str) -> ToolReturn:
-        """Return an error ToolReturn with the given message."""
+        """Builds the ToolReturn for a refused or failed action. The message goes
+        to the LLM as the return value and metadata "is_error" is True, which
+        LLMService reads to show the result as an error. Nothing is pressed."""
         return ToolReturn(
             return_value=message,
             metadata={"is_error": True},
