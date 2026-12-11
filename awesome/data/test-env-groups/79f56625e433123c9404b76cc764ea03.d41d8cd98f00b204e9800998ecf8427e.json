@@ -1,0 +1,1 @@
+{"id":"79f56625e433123c9404b76cc764ea03.d41d8cd98f00b204e9800998ecf8427e","fullName":"tests.e2e.test_ship_card#test_should_list_a_damaged_module_until_it_is_repaired","name":"A damaged module shows under NEEDS ATTENTION until the Commander repairs it","status":"passed","testResultsByEnv":{"default":"ae407de50947d063b5c06d26b40249e4"}}

@@ -1,0 +1,1 @@
+{"id":"ed274141521bd99fe5f32dd509c740c7.d41d8cd98f00b204e9800998ecf8427e","fullName":"tests.e2e.test_spansh_station_search#test_should_say_nothing_was_found_when_nobody_nearby_sells_the_commodity","name":"With nobody selling the commodity nearby Celeste says nothing was found, not an error","status":"passed","testResultsByEnv":{"default":"59323bdeadbffc418c9c9f5256ad847b"}}

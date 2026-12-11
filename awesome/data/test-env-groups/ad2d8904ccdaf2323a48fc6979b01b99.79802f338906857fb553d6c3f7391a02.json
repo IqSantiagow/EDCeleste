@@ -1,0 +1,1 @@
+{"id":"ad2d8904ccdaf2323a48fc6979b01b99.79802f338906857fb553d6c3f7391a02","fullName":"tests.e2e.test_request_docking#test_should_not_request_docking_when_the_ship_cannot_dock","name":"Docking is not requested while the ship is docked","status":"passed","testResultsByEnv":{"default":"4a8fed8f3a28b0344e3d06b11dbbc61b"}}

@@ -1,0 +1,1 @@
+{"id":"c796e33c4333b92617e6946f9a99c5b5.d41d8cd98f00b204e9800998ecf8427e","fullName":"tests.e2e.test_system_card#test_should_show_the_factions_of_a_docked_location_without_star_distance","name":"A docked location without the distance from the star still shows the factions","status":"passed","testResultsByEnv":{"default":"c11027c01ada15f4d6e06596601ed7fd"}}

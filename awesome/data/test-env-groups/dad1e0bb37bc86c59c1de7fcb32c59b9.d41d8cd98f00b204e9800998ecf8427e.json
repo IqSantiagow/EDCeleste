@@ -1,0 +1,1 @@
+{"id":"dad1e0bb37bc86c59c1de7fcb32c59b9.d41d8cd98f00b204e9800998ecf8427e","fullName":"tests.e2e.test_request_docking#test_should_request_docking_report_the_grant_and_close_the_panel","name":"Celeste requests docking, writes it was granted with the pad and closes the panel","status":"passed","testResultsByEnv":{"default":"c6e7812f39326099ff3a73171f6d5f42"}}

@@ -1,0 +1,1 @@
+{"id":"f0bff646bf321386347d1657368bb543.d41d8cd98f00b204e9800998ecf8427e","fullName":"tests.e2e.test_settings_llm#test_should_show_the_system_prompt_and_no_user_prompt_in_the_llm_settings","name":"The prompts in Settings show the System Prompt and no User Prompt","status":"passed","testResultsByEnv":{"default":"940e7d613450db4b375c70733030d964"}}

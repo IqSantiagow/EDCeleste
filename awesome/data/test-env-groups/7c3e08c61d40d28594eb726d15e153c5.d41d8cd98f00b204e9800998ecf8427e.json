@@ -1,0 +1,1 @@
+{"id":"7c3e08c61d40d28594eb726d15e153c5.d41d8cd98f00b204e9800998ecf8427e","fullName":"tests.e2e.test_ship_card#test_should_follow_the_cargo_hold_on_the_cargo_tab","name":"The CARGO tab follows the hold: unknown, then loaded, then empty","status":"passed","testResultsByEnv":{"default":"b8f4ce15f4c21f6ce6dcf9fcc45bd85a"}}

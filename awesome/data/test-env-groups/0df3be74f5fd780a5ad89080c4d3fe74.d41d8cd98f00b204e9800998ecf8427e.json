@@ -1,0 +1,1 @@
+{"id":"0df3be74f5fd780a5ad89080c4d3fe74.d41d8cd98f00b204e9800998ecf8427e","fullName":"tests.adapters.tools.test_spansh_tools.TestSpanshTools#test_should_offer_buy_or_sell_as_the_only_actions_to_the_llm","name":"test_should_offer_buy_or_sell_as_the_only_actions_to_the_llm","status":"passed","testResultsByEnv":{"default":"c6c6a8951eff8209d5904c52e40daf1f"}}

@@ -1,0 +1,1 @@
+{"id":"4961f540568bc4e578cbe52567131118.d41d8cd98f00b204e9800998ecf8427e","fullName":"tests.services.test_game_state_service.TestGameStateServiceShipCardStream#test_stream_ship_card_yields_after_every_ship_card_event","name":"test_stream_ship_card_yields_after_every_ship_card_event","status":"passed","testResultsByEnv":{"default":"2319beb49b620292e2fec8a785b2ae87"}}

@@ -1,0 +1,1 @@
+{"id":"4c6b5ca2a08caebafaa73d86aeb27975.d41d8cd98f00b204e9800998ecf8427e","fullName":"tests.e2e.test_request_docking#test_should_report_a_cancelled_request_and_close_the_panel","name":"Celeste writes the docking request was cancelled and closes the panel","status":"passed","testResultsByEnv":{"default":"e500a59c014e533c494f3a033bd60d58"}}

@@ -1,0 +1,1 @@
+{"id":"91eeeaa8578cca0cab154361717212bc.d41d8cd98f00b204e9800998ecf8427e","fullName":"tests.e2e.test_request_docking#test_should_not_request_docking_when_a_key_is_not_on_the_keyboard","name":"A docking key without a keyboard binding stops the request at once","status":"passed","testResultsByEnv":{"default":"f42366e4bb49f66f94a2baf830480e8f"}}

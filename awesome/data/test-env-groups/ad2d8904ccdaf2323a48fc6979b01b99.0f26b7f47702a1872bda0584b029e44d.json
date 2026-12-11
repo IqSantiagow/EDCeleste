@@ -1,0 +1,1 @@
+{"id":"ad2d8904ccdaf2323a48fc6979b01b99.0f26b7f47702a1872bda0584b029e44d","fullName":"tests.e2e.test_request_docking#test_should_not_request_docking_when_the_ship_cannot_dock","name":"Docking is not requested while the ship is in supercruise","status":"passed","testResultsByEnv":{"default":"fe4604daeefcb6346da894ca641f8163"}}

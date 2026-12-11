@@ -1,0 +1,1 @@
+{"id":"1fcda4e12f3493099e2f1da1122f4fa6.d41d8cd98f00b204e9800998ecf8427e","fullName":"tests.services.test_game_state_service.TestGameStateServiceShipCardStream#test_stream_ship_card_unregisters_its_queue_when_closed","name":"test_stream_ship_card_unregisters_its_queue_when_closed","status":"passed","testResultsByEnv":{"default":"6d2765f62f90a71fa430bb32b4a6c26e"}}

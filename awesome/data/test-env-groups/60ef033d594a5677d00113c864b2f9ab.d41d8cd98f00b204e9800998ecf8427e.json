@@ -1,0 +1,1 @@
+{"id":"60ef033d594a5677d00113c864b2f9ab.d41d8cd98f00b204e9800998ecf8427e","fullName":"tests.e2e.test_request_docking#test_should_stop_when_the_pilot_closes_the_left_panel","name":"Closing the left panel by hand stops the docking request","status":"passed","testResultsByEnv":{"default":"95de1d8ffeaa387d15a9ddb30ff4e7d8"}}

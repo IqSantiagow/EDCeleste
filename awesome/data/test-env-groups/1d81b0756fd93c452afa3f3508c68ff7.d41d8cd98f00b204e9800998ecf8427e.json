@@ -1,0 +1,1 @@
+{"id":"1d81b0756fd93c452afa3f3508c68ff7.d41d8cd98f00b204e9800998ecf8427e","fullName":"tests.e2e.test_request_docking#test_should_not_request_docking_when_game_actions_are_off","name":"With game actions off, Celeste does not request docking","status":"passed","testResultsByEnv":{"default":"717034711f685aa80d1ddebfa43d2ec3"}}

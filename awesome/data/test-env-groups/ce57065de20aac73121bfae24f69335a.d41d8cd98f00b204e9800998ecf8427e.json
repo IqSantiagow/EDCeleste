@@ -1,0 +1,1 @@
+{"id":"ce57065de20aac73121bfae24f69335a.d41d8cd98f00b204e9800998ecf8427e","fullName":"tests.e2e.test_system_card#test_should_show_the_factions_of_the_current_system_after_a_late_start","name":"Celeste started in the middle of a session shows the factions of the current system","status":"passed","testResultsByEnv":{"default":"43c6105aec86083418d980d40aea8db2"}}

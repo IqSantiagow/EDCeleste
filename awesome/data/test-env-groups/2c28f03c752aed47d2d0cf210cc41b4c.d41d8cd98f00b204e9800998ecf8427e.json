@@ -1,0 +1,1 @@
+{"id":"2c28f03c752aed47d2d0cf210cc41b4c.d41d8cd98f00b204e9800998ecf8427e","fullName":"tests.services.test_game_state_service.TestGameStateServiceShipCardStream#test_stream_ship_card_yields_once_when_startup_loading_ends","name":"test_stream_ship_card_yields_once_when_startup_loading_ends","status":"passed","testResultsByEnv":{"default":"f9a386a103c5af357f0def0255540225"}}

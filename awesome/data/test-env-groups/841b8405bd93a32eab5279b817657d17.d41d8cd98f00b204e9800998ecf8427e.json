@@ -1,0 +1,1 @@
+{"id":"841b8405bd93a32eab5279b817657d17.d41d8cd98f00b204e9800998ecf8427e","fullName":"tests.services.test_game_state_service.TestGameStateServiceShipCardStream#test_stream_ship_card_is_not_woken_by_status_events","name":"test_stream_ship_card_is_not_woken_by_status_events","status":"passed","testResultsByEnv":{"default":"a0a633ba1aa042dec0c3b9bb73a64caa"}}

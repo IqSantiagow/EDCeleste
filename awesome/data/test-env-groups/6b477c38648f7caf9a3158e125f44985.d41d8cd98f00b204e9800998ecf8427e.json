@@ -1,0 +1,1 @@
+{"id":"6b477c38648f7caf9a3158e125f44985.d41d8cd98f00b204e9800998ecf8427e","fullName":"tests.adapters.tools.routines.test_request_docking_routine.TestRequestDockingRoutine#test_returns_denied_when_denial_comes_without_a_request","name":"test_returns_denied_when_denial_comes_without_a_request","status":"passed","testResultsByEnv":{"default":"8522cc19a7fa924c9d962fa5384390bb"}}

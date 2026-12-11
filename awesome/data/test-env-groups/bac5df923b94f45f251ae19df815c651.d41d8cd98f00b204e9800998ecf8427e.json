@@ -1,0 +1,1 @@
+{"id":"bac5df923b94f45f251ae19df815c651.d41d8cd98f00b204e9800998ecf8427e","fullName":"tests.services.test_game_state_service.TestGameStateServiceSystemFactionsStream#test_stream_system_factions_is_not_woken_by_status_events","name":"test_stream_system_factions_is_not_woken_by_status_events","status":"passed","testResultsByEnv":{"default":"75def02d835b1bbb94e90c10ad0d97ec"}}

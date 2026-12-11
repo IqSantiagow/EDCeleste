@@ -1,0 +1,1 @@
+{"id":"7573af21128c896e6acafc717e954f87.d41d8cd98f00b204e9800998ecf8427e","fullName":"tests.e2e.test_request_docking#test_should_report_the_denial_and_close_the_panel","name":"Celeste writes the docking request was denied with the reason and closes the panel","status":"passed","testResultsByEnv":{"default":"6cd76fef6d11fe766c9039111f87cc8d"}}
