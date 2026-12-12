@@ -1,10 +1,15 @@
+import logging
+
 from textual import work
 from textual.app import ComposeResult
 from textual.containers import HorizontalGroup, Vertical
+from textual.css.query import NoMatches
 from textual.widgets import Digits, Label
 
 from edceleste.ui.screens.dashboard.ed_dashboard_repository import EdDashboardRepository
 from edceleste.ui.screens.dashboard.widgets.stats.widget_stat_bar import WidgetStatBar
+
+logger = logging.getLogger(__name__)
 
 EMPTY_TANK_PERCENT = 0.0
 
@@ -72,22 +77,32 @@ class WidgetFlightAndDriveStats(Vertical):
         """Textual worker that runs as long as the widget lives. For every new
         stats from the repository it rewrites the whole panel: FSD name in the
         border subtitle, fuel, jump range, tank bar, scoop badge (highlighted
-        while scooping) and reservoir."""
+        while scooping) and reservoir. When the widgets are already gone (the
+        app is closing) it logs a warning and the worker stops without an
+        error, there is nothing left to update."""
         async for stats in self.ed_dashboard_repository.stream_flight_and_drive_stats():
-            percent_of_tank = fuel_percent(stats.fuel, stats.fuel_capacity)
-            self.border_subtitle = fsd_module_text(stats.fsd_module)
-            self.query_one("#fuel-main-digits", Digits).update(f"{stats.fuel:.1f}")
-            self.query_one("#jump-range-digits", Digits).update(
-                f"{stats.jump_range:.1f}"
-            )
-            self.query_one("#fuel-bar", WidgetStatBar).update_bar(
-                percent_of_tank,
-                f"{percent_of_tank:.0f}% of {stats.fuel_capacity:.1f} T",
-            )
-            self.query_one("#scoop-state", Label).update(scoop_text(stats.is_scooping))
-            self.query_one("#scoop-state", Label).set_class(
-                stats.is_scooping, "-active"
-            )
-            self.query_one("#fuel-reservoir", Label).update(
-                f"{stats.fuel_reservoir:.2f} T"
-            )
+            try:
+                percent_of_tank = fuel_percent(stats.fuel, stats.fuel_capacity)
+                self.border_subtitle = fsd_module_text(stats.fsd_module)
+                self.query_one("#fuel-main-digits", Digits).update(f"{stats.fuel:.1f}")
+                self.query_one("#jump-range-digits", Digits).update(
+                    f"{stats.jump_range:.1f}"
+                )
+                self.query_one("#fuel-bar", WidgetStatBar).update_bar(
+                    percent_of_tank,
+                    f"{percent_of_tank:.0f}% of {stats.fuel_capacity:.1f} T",
+                )
+                self.query_one("#scoop-state", Label).update(
+                    scoop_text(stats.is_scooping)
+                )
+                self.query_one("#scoop-state", Label).set_class(
+                    stats.is_scooping, "-active"
+                )
+                self.query_one("#fuel-reservoir", Label).update(
+                    f"{stats.fuel_reservoir:.2f} T"
+                )
+            except NoMatches as error:
+                logger.warning(
+                    "FLIGHT & DRIVE card is gone, stopping updates: %s", error
+                )
+                return
