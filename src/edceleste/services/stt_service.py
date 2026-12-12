@@ -8,6 +8,7 @@ import numpy as np
 import whisper
 
 from edceleste.protocols.hotkey_protocol import HotkeyProtocol
+from edceleste.protocols.routine_runner_protocol import RoutineRunnerProtocol
 from edceleste.protocols.speaker_protocol import SpeakerProtocol
 from edceleste.services.exceptions.stt_exception import SttException
 from edceleste.services.models.cold_start_status import ColdStartStatus
@@ -48,15 +49,17 @@ class SttService:
         settings_service: SettingsService,
         hotkey_protocol: HotkeyProtocol,
         speaker_protocol: SpeakerProtocol,
+        routine_runner_protocol: RoutineRunnerProtocol,
     ) -> None:
         """Only stores the dependencies. The settings are applied in
         reload_service() and Whisper is loaded in cold_start() or on the first
         transcription. hotkey_protocol is where the push-to-talk key is
-        registered. speaker_protocol is asked to go silent when a recording
-        starts."""
+        registered. When a recording starts, speaker_protocol is asked to go
+        silent and routine_runner_protocol to stop the running routine."""
         self.__settings_service = settings_service
         self.__hotkey_protocol = hotkey_protocol
         self.__speaker_protocol = speaker_protocol
+        self.__routine_runner_protocol = routine_runner_protocol
         self._hotkey_key_name: str | None = None
         # The spoken texts, and the errors of hotkey transcriptions for a toast
         self._stt_queue: asyncio.Queue[str | Exception] = asyncio.Queue()
@@ -100,8 +103,12 @@ class SttService:
         Raises SttException when STT is disabled or a recording already runs.
         Otherwise Celeste goes silent first (SpeakerProtocol.stop_speaking), so the
         pilot is not talking over her and the microphone does not record her
-        voice. The press of the mic button and of the hotkey both end up here.
-        Frames left from an earlier recording are dropped.
+        voice. The running routine is stopped too
+        (RoutineRunnerProtocol.stop_current_routine), also when the microphone
+        then fails to open. The press of the mic button and of the hotkey both
+        end up here. Frames left from an earlier recording are dropped. When the
+        microphone cannot be opened, the MIC dot of the header turns red and the
+        error of sounddevice is raised as it is.
         """
         import sounddevice as sd
 
@@ -112,6 +119,7 @@ class SttService:
             logger.warning("Recording is already in progress.")
             raise SttException("Recording is already in progress.")
         self.__speaker_protocol.stop_speaking()
+        self.__routine_runner_protocol.stop_current_routine()
         self._recorded_frames = []
         try:
             self._recording_stream = sd.InputStream(

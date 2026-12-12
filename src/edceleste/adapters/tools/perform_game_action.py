@@ -88,8 +88,12 @@ class PerformGameAction:
         the game and can take half a minute. Returns the message of the routine.
         The metadata "ship_already_says_it" is taken from the routine, when
         True LLMService does not speak the reply of the LLM.
-        A refused or stopped routine, a missing game window and keybindings
-        that are not loaded come back as an error ToolReturn with the reason."""
+        A routine that is refused or gives up on its own (e.g. the panel was
+        closed), a missing game window and keybindings that are not loaded come
+        back as an error ToolReturn with the reason.
+        A stop by the pilot with push-to-talk is different: there is no
+        ToolReturn, RoutineStoppedByPilotException is raised through. It ends
+        the turn of the LLM, so nothing is said about the stop."""
         try:
             result = await self.routine_runner.run_routine(name)
         except KeyError:

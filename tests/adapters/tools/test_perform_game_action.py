@@ -19,6 +19,7 @@ from edceleste.services.models.settings_model import GameActionsModel, SettingsM
 from edceleste.services.routine_runner import (
     RoutineException,
     RoutineRunner,
+    RoutineStoppedByPilotException,
 )
 from edceleste.services.settings_service import SettingsService
 from tests.use_cases.dashboard.game_stats_fixtures import (
@@ -357,6 +358,12 @@ class TestPerformGameActionRoutines(unittest.IsolatedAsyncioTestCase):
         self.routine_runner.run_routine.assert_not_awaited()
         self.assertEqual(result.return_value, "Game actions are disabled by the user.")
         self.assertEqual(result.metadata, {"is_error": True})
+
+    async def test_lets_the_stop_by_the_pilot_through(self):
+        self.routine_runner.run_routine.side_effect = RoutineStoppedByPilotException()
+
+        with self.assertRaises(RoutineStoppedByPilotException):
+            await self.request_docking()
 
     async def test_should_return_the_reason_of_a_failed_routine_as_an_error(self):
         failures = {
