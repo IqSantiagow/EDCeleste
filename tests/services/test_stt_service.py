@@ -69,10 +69,12 @@ class SttServiceTest(unittest.IsolatedAsyncioTestCase):
 
         self.hotkey_protocol = Mock()
         self.speaker_protocol = Mock()
+        self.routine_runner_protocol = Mock()
         self.service = SttService(
             settings_service=self.settings_service,
             hotkey_protocol=self.hotkey_protocol,
             speaker_protocol=self.speaker_protocol,
+            routine_runner_protocol=self.routine_runner_protocol,
         )
         # SttService no longer loads its settings in __init__ - that now
         # happens in reload_service(), driven by the cold-start flow. Call it
@@ -189,6 +191,11 @@ class SttServiceTest(unittest.IsolatedAsyncioTestCase):
         self.service.start_recording()
 
         self.assertEqual(self.service._recorded_frames, [])
+
+    def test_start_recording_stops_the_running_routine(self):
+        self.service.start_recording()
+
+        self.routine_runner_protocol.stop_current_routine.assert_called_once_with()
 
     def test_start_recording_makes_celeste_go_silent(self):
         self.service.start_recording()

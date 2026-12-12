@@ -20,7 +20,7 @@ from pydantic_ai.messages import (
     ToolReturnPart,
 )
 from pydantic_ai.models.anthropic import AnthropicModel
-from pydantic_ai.models.function import AgentInfo, FunctionModel
+from pydantic_ai.models.function import AgentInfo, DeltaToolCall, FunctionModel
 from pydantic_ai.models.openrouter import OpenRouterModel
 from pydantic_ai.models.test import TestModel
 from pydantic_ai.providers.openai import OpenAIProvider
@@ -55,6 +55,7 @@ from edceleste.services.models.settings_model import (
     SttModel,
     TTSModel,
 )
+from edceleste.services.routine_runner import RoutineStoppedByPilotException
 from edceleste.services.settings_service import SettingsService
 
 
@@ -1234,6 +1235,82 @@ class TestLLMServiceHistory(unittest.IsolatedAsyncioTestCase):
         kept_parts = [part for message in turn_messages for part in message.parts]
         self.assertTrue(any(isinstance(part, ToolCallPart) for part in kept_parts))
         self.assertTrue(any(isinstance(part, ToolReturnPart) for part in kept_parts))
+
+
+class StoppedRoutineTool:
+    """A tool whose routine the pilot stops with push-to-talk."""
+
+    @ToolRegister.register_tool(
+        name="perform_game_action",
+        readable_name="Perform Game Action",
+        param_name="action",
+    )
+    async def perform_game_action(self, action: str) -> ToolReturn:
+        """Perform a game action"""
+        raise RoutineStoppedByPilotException("The pilot stopped the routine.")
+
+
+class TestLLMServiceStoppedRoutine(unittest.IsolatedAsyncioTestCase):
+    """Drives a real Agent with a function model that calls the tool once."""
+
+    def setUp(self):
+        self.llm_service = LLMService(
+            event_bus=EventBus(),
+            settings_service=Mock(spec=SettingsService),
+            tool_register=ToolRegister(groups=[StoppedRoutineTool()]),
+        )
+        self.llm_service.game_state = "In space"
+        self.model_request_count = 0
+
+        async def call_the_tool_then_answer(messages: list, info: AgentInfo):
+            self.model_request_count += 1
+            if self.model_request_count == 1:
+                yield {
+                    0: DeltaToolCall(
+                        name="perform_game_action",
+                        json_args='{"action": "RequestDocking"}',
+                    )
+                }
+            else:
+                yield "Docking was interrupted."
+
+        with (
+            patch.object(LLMService, "_LLMService__build_provider"),
+            patch.object(
+                LLMService,
+                "_LLMService__build_model",
+                return_value=FunctionModel(stream_function=call_the_tool_then_answer),
+            ),
+        ):
+            self.llm_service.reload_service()
+
+    async def ask_and_read_until_idle(self, message: str) -> list:
+        self.llm_service.add_llm_request_to_queue(message)
+        stream = self.llm_service.consume_llm_queue()
+        items = []
+        async for item in stream:
+            items.append(item)
+            if item == LLMStatus.IDLE:
+                break
+        await stream.aclose()
+        return items
+
+    async def test_stopped_routine_ends_the_turn_without_asking_the_llm_again(self):
+        items = await self.ask_and_read_until_idle("request docking")
+
+        self.assertEqual(self.model_request_count, 1)
+        self.assertEqual(
+            [type(item) for item in items], [LLMStatus, ToolCall, LLMStatus]
+        )
+
+    async def test_stopped_routine_is_remembered_in_the_history(self):
+        await self.ask_and_read_until_idle("request docking")
+
+        [[pilot_request, celeste_reply]] = self.llm_service.history_turns
+        self.assertEqual(pilot_request.parts[0].content, "request docking")
+        self.assertEqual(
+            celeste_reply.parts[0].content, "The pilot stopped the routine."
+        )
 
 
 if __name__ == "__main__":

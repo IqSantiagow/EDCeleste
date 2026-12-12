@@ -26,6 +26,7 @@ from edceleste.services.models.settings_model import (
     SettingsIssueModel,
     SettingsModel,
 )
+from edceleste.services.routine_runner import RoutineStoppedByPilotException
 from edceleste.services.service_status_stream import ServiceStatusStream
 from edceleste.services.tts_service import TTSEvent
 from edceleste.services.settings_service import SettingsService
@@ -155,6 +156,11 @@ class LLMService:
            says it out loud. Exception: after a ToolResult with
            ship_already_says_it the rest of the turn is shown but not spoken.
 
+        When the pilot stops a routine that a tool of this turn runs
+        (RoutineStoppedByPilotException), the turn ends there without an error:
+        the LLM is not asked again, nothing more is yielded or spoken, and the
+        history gets the message with the text of the exception as the reply.
+
         The history is saved by __stream_agent_response() when the run ends. On
         error (network, provider, a tool) the history stays as it was, so a
         failed turn leaves no half conversation behind, and the exception is
@@ -189,6 +195,9 @@ class LLMService:
                 ):
                     await self.__event_bus.publish(TTSEvent(response.content))
 
+        except RoutineStoppedByPilotException as stopped:
+            self.__remember_message_and_reply(message, str(stopped))
+
         except Exception as e:
             logger.error(
                 "Error while processing LLM response: %s",
@@ -220,6 +229,17 @@ class LLMService:
         self.history_turns = (self.history_turns + [turn_messages])[
             -HISTORY_WINDOW_TURNS:
         ]
+
+    def __remember_message_and_reply(self, message: str, reply: str) -> None:
+        """Adds a turn to the history that the agent did not finish: the message
+        and a reply the app wrote itself. It counts in the history window like
+        any other turn. Nothing is sent to the LLM."""
+        self.__remember_turn(
+            [
+                ModelRequest(parts=[UserPromptPart(content=message)]),
+                ModelResponse(parts=[TextPart(content=reply)]),
+            ]
+        )
 
     async def __stream_agent_response(
         self, message: str
@@ -515,14 +535,7 @@ class LLMService:
             message = await self.__llm_queue.get()
 
             if isinstance(message, ReplyWithoutLLM):
-                self.__remember_turn(
-                    [
-                        ModelRequest(
-                            parts=[UserPromptPart(content=message.pilot_message)]
-                        ),
-                        ModelResponse(parts=[TextPart(content=message.reply)]),
-                    ]
-                )
+                self.__remember_message_and_reply(message.pilot_message, message.reply)
                 yield AgentText(content=message.reply)
                 continue
 

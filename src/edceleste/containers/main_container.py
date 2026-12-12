@@ -274,6 +274,7 @@ class Container(containers.DeclarativeContainer):
         settings_service=settings_service,
         hotkey_protocol=hotkey_service,
         speaker_protocol=speaker_service,
+        routine_runner_protocol=routine_runner,
     )
 
     event_reactions_service = providers.Singleton(
