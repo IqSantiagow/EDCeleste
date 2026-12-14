@@ -1,10 +1,15 @@
+import logging
+
 from textual import work
 from textual.app import ComposeResult
 from textual.containers import HorizontalGroup, Vertical
+from textual.css.query import NoMatches
 from textual.widgets import Label
 
 from edceleste.ui.screens.dashboard.ed_dashboard_repository import EdDashboardRepository
 from edceleste.ui.screens.dashboard.widgets.stats.widget_stat_bar import WidgetStatBar
+
+logger = logging.getLogger(__name__)
 
 EMPTY_HOLD_PERCENT = 0.0
 NO_VALUE = "-"
@@ -92,46 +97,55 @@ class WidgetShipStats(Vertical):
         - damaged modules and any legal status other than "Clean" get the
           "-alert" CSS class,
         - empty legal status is shown as "-".
+        When the widgets are already gone (the app is closing) it logs a warning
+        and the worker stops without an error, there is nothing left to update.
         """
         async for stats in self.ed_dashboard_repository.stream_ship_stats():
-            self.query_one("#hull-bar", WidgetStatBar).update_bar(
-                stats.hull_health_fraction * 100,
-                f"{stats.hull_health_fraction * 100:.0f}%",
-            )
-            self.query_one("#shields-bar", WidgetStatBar).update_bar(
-                stats.shields_percent, f"{stats.shields_percent:.0f}%"
-            )
-            self.border_subtitle = stats.ship_name
-            self.query_one("#ship-modules", Label).update(
-                "all nominal" if stats.modules_healthy else "damaged"
-            )
-            self.query_one("#ship-modules", Label).set_class(
-                not stats.modules_healthy, "-alert"
-            )
-            pips_system, pips_engine, pips_weapons = stats.pips
-            self.query_one("#ship-pips", Label).update(
-                f"{pips_system} / {pips_engine} / {pips_weapons}"
-            )
-            self.query_one("#ship-flag-gear", WidgetShipFlag).update_flag(stats.gear)
-            self.query_one("#ship-flag-hardpoints", WidgetShipFlag).update_flag(
-                stats.hardpoints
-            )
-            self.query_one("#ship-flag-lights", WidgetShipFlag).update_flag(
-                stats.lights
-            )
-            self.query_one("#ship-flag-shields", WidgetShipFlag).update_flag(
-                stats.shields
-            )
-            self.query_one("#ship-mass", Label).update(f"{stats.mass:.1f} t")
-            self.query_one("#cargo-bar", WidgetStatBar).update_bar(
-                cargo_percent(stats.cargo, stats.cargo_capacity),
-                f"{stats.cargo:.0f} / {stats.cargo_capacity:.0f} t",
-            )
-            self.query_one("#ship-legal", Label).update(
-                stats.legal_status if stats.legal_status else NO_VALUE
-            )
-            self.query_one("#ship-legal", Label).set_class(
-                bool(stats.legal_status) and stats.legal_status != CLEAN_LEGAL_STATUS,
-                "-alert",
-            )
-            self.query_one("#ship-rebuy", Label).update(credits_text(stats.rebuy))
+            try:
+                self.query_one("#hull-bar", WidgetStatBar).update_bar(
+                    stats.hull_health_fraction * 100,
+                    f"{stats.hull_health_fraction * 100:.0f}%",
+                )
+                self.query_one("#shields-bar", WidgetStatBar).update_bar(
+                    stats.shields_percent, f"{stats.shields_percent:.0f}%"
+                )
+                self.border_subtitle = stats.ship_name
+                self.query_one("#ship-modules", Label).update(
+                    "all nominal" if stats.modules_healthy else "damaged"
+                )
+                self.query_one("#ship-modules", Label).set_class(
+                    not stats.modules_healthy, "-alert"
+                )
+                pips_system, pips_engine, pips_weapons = stats.pips
+                self.query_one("#ship-pips", Label).update(
+                    f"{pips_system} / {pips_engine} / {pips_weapons}"
+                )
+                self.query_one("#ship-flag-gear", WidgetShipFlag).update_flag(
+                    stats.gear
+                )
+                self.query_one("#ship-flag-hardpoints", WidgetShipFlag).update_flag(
+                    stats.hardpoints
+                )
+                self.query_one("#ship-flag-lights", WidgetShipFlag).update_flag(
+                    stats.lights
+                )
+                self.query_one("#ship-flag-shields", WidgetShipFlag).update_flag(
+                    stats.shields
+                )
+                self.query_one("#ship-mass", Label).update(f"{stats.mass:.1f} t")
+                self.query_one("#cargo-bar", WidgetStatBar).update_bar(
+                    cargo_percent(stats.cargo, stats.cargo_capacity),
+                    f"{stats.cargo:.0f} / {stats.cargo_capacity:.0f} t",
+                )
+                self.query_one("#ship-legal", Label).update(
+                    stats.legal_status if stats.legal_status else NO_VALUE
+                )
+                self.query_one("#ship-legal", Label).set_class(
+                    bool(stats.legal_status)
+                    and stats.legal_status != CLEAN_LEGAL_STATUS,
+                    "-alert",
+                )
+                self.query_one("#ship-rebuy", Label).update(credits_text(stats.rebuy))
+            except NoMatches as error:
+                logger.warning("SHIP card is gone, stopping updates: %s", error)
+                return
