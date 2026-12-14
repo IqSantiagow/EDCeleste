@@ -13,6 +13,7 @@ from edceleste.services.models.cold_start_status import ColdStartStatus
 from edceleste.services.settings_service import SettingsService
 from edceleste.services.models.keybinds_model import (
     EdAction,
+    GalaxyCameraAction,
     Keybind,
     MissingKeybindsError,
     RoutineAction,
@@ -85,6 +86,7 @@ class KeybindService:
         # used for tests
         self.key_presser = key_presser or pydirectinput
         self._keybinds_by_action: dict[EdAction | RoutineAction, Keybind] = {}
+        self._galaxy_camera_keybinds: list[Keybind] = []
         self._event_bus = event_bus
         self._event_bus.subscribe(EdAction, self.press_keys_for_action_or_routine)
         self._event_bus.subscribe(RoutineAction, self.press_keys_for_action_or_routine)
@@ -99,6 +101,8 @@ class KeybindService:
            not in the file.
         4. Only then replaces the loaded keybinds, so a failed load keeps the
            old ones.
+        5. Reads the galaxy map camera keys from the same file, they are not
+           required.
         """
         found_binds_files = self._get_bind_files_or_throw_if_none(self.keybinds_path)
 
@@ -109,6 +113,7 @@ class KeybindService:
         self._validate_missing_keybinds(loaded)
 
         self._keybinds_by_action = loaded
+        self._galaxy_camera_keybinds = self._read_galaxy_camera_keybinds(latest_file)
 
         logger.info(
             f"Loaded {len(self._keybinds_by_action)} keybinds from {self.keybinds_path}"
@@ -130,6 +135,24 @@ class KeybindService:
         """False when the action has no keyboard key, e.g. it is bound only
         to a joystick. Raises KeyError when the keybinds are not loaded yet."""
         return self.find_keybind_for_action_or_routine(action).key is not None
+
+    def find_menu_key_that_also_moves_the_galaxy_camera(
+        self,
+    ) -> tuple[RoutineAction, GalaxyCameraAction] | None:
+        """The first menu key of the galaxy map (UI up, UI right) that is bound
+        to the same key with the same modifiers as a camera move, with that camera
+        action. None when there is no such clash, also when the camera actions
+        have no keyboard key or the keybinds are not loaded."""
+        for menu_action in (RoutineAction.UI_UP, RoutineAction.UI_RIGHT):
+            menu_keybind = self._keybinds_by_action.get(menu_action)
+            if menu_keybind is None or menu_keybind.key is None:
+                continue
+            for camera_keybind in self._galaxy_camera_keybinds:
+                if camera_keybind.key == menu_keybind.key and set(
+                    camera_keybind.modifiers
+                ) == set(menu_keybind.modifiers):
+                    return menu_action, GalaxyCameraAction(camera_keybind.action)
+        return None
 
     async def press_keys_for_action_or_routine(
         self, action: EdAction | RoutineAction, hold_seconds: float = 0.0
@@ -213,7 +236,8 @@ class KeybindService:
            character that has no key on a US keyboard is not handled here.
            Cancelling the routine does not stop the typing already started
            in the thread, it ends after the last character.
-        No Enter is sent at the end, the text is only typed. Returns None.
+        No Enter is added at the end, a newline in the text is typed as Enter.
+        Returns None.
         """
         await self._bring_game_window_to_front_or_raise("the text is not typed")
         await asyncio.to_thread(
@@ -362,8 +386,22 @@ class KeybindService:
             loaded[action] = self._read_keyboard_keybind(action, child)
         return loaded
 
+    def _read_galaxy_camera_keybinds(self, file) -> list[Keybind]:
+        """The keyboard keys of the GalaxyCameraAction moves in the .binds file. An
+        action that is not in the file is left out, one without a keyboard key is in
+        the list with key None. A broken or missing file raises as in
+        _parse_keybinds()."""
+        root = etree.parse(file).getroot()
+        return [
+            self._read_keyboard_keybind(action, element)
+            for action in GalaxyCameraAction
+            if (element := root.find(action.value)) is not None
+        ]
+
     def _read_keyboard_keybind(
-        self, action: EdAction | RoutineAction, action_element
+        self,
+        action: EdAction | RoutineAction | GalaxyCameraAction,
+        action_element,
     ) -> Keybind:
         """The primary binding if it is on the keyboard, otherwise the
         secondary one. A binding with a joystick modifier is skipped too. With
@@ -407,6 +445,7 @@ class KeybindService:
         new_settings = self.__settings_service.get_settings()
         self.keybinds_path = new_settings.paths.keybindings_path
         self._keybinds_by_action.clear()
+        self._galaxy_camera_keybinds.clear()
 
         self.load_keybinds()
 

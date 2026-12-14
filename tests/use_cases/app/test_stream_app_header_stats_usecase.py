@@ -44,6 +44,8 @@ def _game_stats_snapshot(
             is_in_supercruise=False,
             route_next_star_system="",
             route_remaining_jumps=0,
+            plotted_route_destination="",
+            plotted_route_jumps_left=0,
             is_docked=False,
             is_in_fsd_jump=False,
         ),

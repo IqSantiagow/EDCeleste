@@ -172,11 +172,12 @@ class RequestDockingRoutine:
         await self.select_previous_tab()
         await self.press_request_docking_keys()
 
-    async def run(self) -> RoutineResult:
-        """Runs the whole routine: starts the journal listener, runs the steps of
-        open_panel_try_tabs_and_wait_for_station_answer() as one task and returns its
-        result. Resets the docking flags and stops the listener at the end, also
-        after an error or a stop().
+    async def run(self, arguments: dict[str, str] | None = None) -> RoutineResult:
+        """Ignores arguments. Runs the whole routine: starts the journal
+        listener, runs the steps of
+        open_panel_try_tabs_and_wait_for_station_answer() as one task and returns
+        its result. Resets the docking flags and stops the listener at the end,
+        also after an error or a stop().
         Does not check the start conditions, RoutineRunner calls
         get_reason_it_cannot_start() before it. Raises RuntimeError when it is
         already running, the left panel cannot be opened or is closed before a

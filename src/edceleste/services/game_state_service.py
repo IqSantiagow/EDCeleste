@@ -112,6 +112,7 @@ class GameStateService:
         self.__player_projection = PlayerProjection()
         self.__fuel_projection = FuelProjection()
         self.__location_projection = LocationProjection()
+        self.__route_projection = RouteProjection()
         self.__ship_projection = ShipProjection()
         self.__loadout_projection = LoadoutProjection()
         self.__market_projection = MarketProjection()
@@ -123,7 +124,7 @@ class GameStateService:
         self.__projections: list[Projection] = [
             self.__player_projection,
             self.__location_projection,
-            RouteProjection(),
+            self.__route_projection,
             self.__ship_projection,
             self.__fuel_projection,
             self.__loadout_projection,
@@ -310,6 +311,8 @@ class GameStateService:
                 or "",
                 route_remaining_jumps=self.__location_projection.route_remaining_jumps
                 or 0,
+                plotted_route_destination=self.__route_projection.get_destination_or_empty(),
+                plotted_route_jumps_left=self.__route_projection.count_jumps_left(),
                 is_docked=self.__location_projection.is_docked,
                 is_in_fsd_jump=self.__location_projection.is_in_fsd_jump,
             ),

@@ -191,6 +191,17 @@ class TestRouteProjection(unittest.TestCase):
             projection.create_projection(),
         )
 
+    def test_gives_the_destination_and_the_jumps_left(self):
+        projection = RouteProjection()
+        self.assertEqual(projection.get_destination_or_empty(), "")
+        self.assertEqual(projection.count_jumps_left(), 0)
+
+        projection.process_event(make_location_event("Alpha Centauri"))
+        projection.process_event(make_nav_route_event())
+
+        self.assertEqual(projection.get_destination_or_empty(), "Ross 154")
+        self.assertEqual(projection.count_jumps_left(), 4)
+
     def test_loading_the_same_events_twice_gives_the_same_text(self):
         projection = RouteProjection()
         loading_events = [

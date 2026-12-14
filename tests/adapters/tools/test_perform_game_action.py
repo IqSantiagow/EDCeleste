@@ -333,12 +333,21 @@ class TestPerformGameActionRoutines(unittest.IsolatedAsyncioTestCase):
         result = await self.request_docking()
 
         self.routine_runner.run_routine.assert_awaited_once_with(
-            RoutineName.REQUEST_DOCKING
+            RoutineName.REQUEST_DOCKING, None
         )
         self.keybind_service.press_keys_for_action_or_routine.assert_not_called()
         self.assertEqual(result.return_value, "Docking granted")
         self.assertEqual(
             result.metadata, {"is_error": False, "ship_already_says_it": False}
+        )
+
+    async def test_passes_the_arguments_to_the_routine(self):
+        await self.tool.perform_game_action(
+            RoutineName.PLOT_ROUTE, {"system_name": "Colonia"}
+        )
+
+        self.routine_runner.run_routine.assert_awaited_once_with(
+            RoutineName.PLOT_ROUTE, {"system_name": "Colonia"}
         )
 
     async def test_should_pass_on_that_the_ship_already_says_the_result(self):
@@ -417,6 +426,11 @@ class TestPerformGameActionSchema(unittest.TestCase):
             schema["$defs"]["RoutineName"]["enum"],
             [routine.value for routine in RoutineName],
         )
+
+    def test_tells_the_llm_which_arguments_plot_route_needs(self):
+        schema = self.pydantic_tool.function_schema.json_schema
+
+        self.assertIn('{"system_name":', schema["$defs"]["RoutineName"]["description"])
 
     def test_should_list_every_ed_action_in_the_schema(self):
         schema = self.pydantic_tool.function_schema.json_schema

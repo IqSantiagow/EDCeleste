@@ -96,9 +96,22 @@ class FakeKeyboard:
         # What the game does when a key is let go, e.g. it opens a panel. A test
         # sets it, without it the keys are only remembered
         self.when_key_is_let_go: Callable[[str], None] | None = None
+        # The same for a key going down and for a typed text, e.g. a game that
+        # does something only when a key is held long enough
+        self.when_key_goes_down: Callable[[str], None] | None = None
+        self.when_text_is_typed: Callable[[str], None] | None = None
 
     def keyDown(self, key: str) -> None:
         self.keyboard_log.append(f"keyDown {key}")
+        if self.when_key_goes_down is not None:
+            self.when_key_goes_down(key)
+
+    def typewrite(
+        self, text: str, interval: float = 0.0, auto_shift: bool = False
+    ) -> None:
+        self.keyboard_log.append(f"type {text}")
+        if self.when_text_is_typed is not None:
+            self.when_text_is_typed(text)
 
     def press(self, key: str) -> None:
         self.keyboard_log.append(f"press {key}")

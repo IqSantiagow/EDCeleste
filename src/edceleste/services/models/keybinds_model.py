@@ -79,6 +79,15 @@ class RoutineAction(StrEnum):
     GALAXY_MAP_OPEN = "GalaxyMapOpen"
 
 
+class GalaxyCameraAction(StrEnum):
+    """Keys that move the camera of the galaxy map. Never pressed and not
+    required in the .binds file, only read to find a menu key that would move
+    the camera instead of the menu."""
+
+    CAM_TRANSLATE_FORWARD = "CamTranslateForward"
+    CAM_TRANSLATE_RIGHT = "CamTranslateRight"
+
+
 # TODO: Implement popup to set up required keybinds if they are missing from the XML
 # file. This will allow users to customize their keybinds and ensure that all
 # necessary actions are mapped to keys.
@@ -101,7 +110,7 @@ class Keybind(BaseModel):
         default=None,
         description="The keyboard key, None when the action has no keyboard binding",
     )
-    action: EdAction | RoutineAction = Field(
+    action: EdAction | RoutineAction | GalaxyCameraAction = Field(
         ..., description="The action associated with the keybind"
     )
     modifiers: list[str] = Field(
@@ -110,7 +119,9 @@ class Keybind(BaseModel):
     )
 
 
-def action_in_plain_words(action: EdAction | RoutineAction) -> str:
+def action_in_plain_words(
+    action: EdAction | RoutineAction | GalaxyCameraAction,
+) -> str:
     """The action's name as words for the pilot, e.g. in a warning. The
     CamelCase value is split into words, only the first word keeps its capital
     letter, a run of capitals stays as it is ("UI", "FSS") and a number is its

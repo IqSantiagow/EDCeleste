@@ -141,6 +141,17 @@ class TestGameStateServiceGameStats(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(stats.ship.is_landed)
 
 
+class TestGameStateServicePlottedRoute(unittest.IsolatedAsyncioTestCase):
+    async def test_game_stats_carry_the_plotted_route(self):
+        service = GameStateService(Mock(spec=EventBus))
+
+        await service.process_event(make_nav_route_event(["Sol", "Sirius", "Wolf"]))
+
+        navigation = service.get_game_stats().navigation
+        self.assertEqual(navigation.plotted_route_destination, "Wolf")
+        self.assertEqual(navigation.plotted_route_jumps_left, 2)
+
+
 class TestGameStateServiceScreen(unittest.IsolatedAsyncioTestCase):
     """The screen the pilot is on goes out in the stats snapshot."""
 

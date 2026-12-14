@@ -40,19 +40,25 @@ class PerformGameAction:
     # LLM tells the pilot the reason in its own words, Instinct says the same
     # text as its reply. Any other error from KeybindService is raised as it is.
     # A RoutineName goes to the RoutineRunner instead (see _run_routine), only
-    # the game actions switch is checked before it.
+    # the game actions switch is checked before it. arguments is only for
+    # routines (which keys a routine needs is in the RoutineName docstring, the
+    # LLM reads it from the schema), a key action ignores it.
     @ToolRegister.register_tool(
         name="perform_game_action",
         readable_name="Perform Game Action",
         param_name="action",
     )
-    async def perform_game_action(self, action: EdAction | RoutineName) -> ToolReturn:
+    async def perform_game_action(
+        self,
+        action: EdAction | RoutineName,
+        arguments: dict[str, str] | None = None,
+    ) -> ToolReturn:
         """Perform a game action based on the provided type of action"""
         if not self.settings_service.get_settings().game_actions.enabled:
             return self._error("Game actions are disabled by the user.")
 
         if isinstance(action, RoutineName):
-            return await self._run_routine(action)
+            return await self._run_routine(action, arguments)
 
         try:
             is_bound = self.keybind_service.is_bound(action)
@@ -83,7 +89,9 @@ class PerformGameAction:
             metadata={"is_error": False},
         )
 
-    async def _run_routine(self, name: RoutineName) -> ToolReturn:
+    async def _run_routine(
+        self, name: RoutineName, arguments: dict[str, str] | None
+    ) -> ToolReturn:
         """Runs the routine through the RoutineRunner, which presses keys in
         the game and can take half a minute. Returns the message of the routine.
         The metadata "ship_already_says_it" is taken from the routine, when
@@ -95,7 +103,7 @@ class PerformGameAction:
         ToolReturn, RoutineStoppedByPilotException is raised through. It ends
         the turn of the LLM, so nothing is said about the stop."""
         try:
-            result = await self.routine_runner.run_routine(name)
+            result = await self.routine_runner.run_routine(name, arguments)
         except KeyError:
             return self._error(
                 "Game actions are not available: the keybindings are not loaded."
