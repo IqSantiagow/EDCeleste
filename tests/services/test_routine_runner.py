@@ -27,12 +27,19 @@ class TestRoutineRunner(unittest.IsolatedAsyncioTestCase):
     async def test_returns_the_result_of_the_routine(self):
         self.assertEqual(await self.run_docking(), "Docking granted")
 
+    async def test_hands_the_arguments_to_the_routine(self):
+        await self.runner.run_routine(
+            RoutineName.REQUEST_DOCKING, {"system_name": "Colonia"}
+        )
+
+        self.routine.run.assert_awaited_once_with({"system_name": "Colonia"})
+
     async def start_a_routine_that_runs_until_stopped(self) -> asyncio.Task:
         """The fake routine works like a real one: it waits in its own task and
         stop() cancels that task."""
         self.threads_that_called_stop = []
 
-        async def run_until_stopped():
+        async def run_until_stopped(arguments):
             self.routine_task = asyncio.create_task(asyncio.sleep(10))
             await self.routine_task
 
@@ -108,7 +115,7 @@ class TestRoutineRunner(unittest.IsolatedAsyncioTestCase):
     async def test_refuses_a_second_routine_while_one_is_running(self):
         first_may_finish = asyncio.Event()
 
-        async def run_until_told():
+        async def run_until_told(arguments):
             await first_may_finish.wait()
             return "Docking granted"
 

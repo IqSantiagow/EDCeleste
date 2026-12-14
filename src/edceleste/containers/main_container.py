@@ -3,6 +3,7 @@ from dependency_injector import containers, providers
 
 from edceleste.adapters.tools.edsm_tools import EdsmTools
 from edceleste.adapters.tools.perform_game_action import PerformGameAction
+from edceleste.adapters.tools.routines.plot_route_routine import PlotRouteRoutine
 from edceleste.adapters.tools.routines.request_docking_routine import (
     RequestDockingRoutine,
 )
@@ -202,9 +203,20 @@ class Container(containers.DeclarativeContainer):
         game_state_service=game_state_service,
     )
 
+    plot_route_routine = providers.Singleton(
+        PlotRouteRoutine,
+        keybinds_service=keybinds_service,
+        game_state_service=game_state_service,
+    )
+
     routine_runner = providers.Singleton(
         RoutineRunner,
-        routines=providers.Dict({RoutineName.REQUEST_DOCKING: request_docking_routine}),
+        routines=providers.Dict(
+            {
+                RoutineName.REQUEST_DOCKING: request_docking_routine,
+                RoutineName.PLOT_ROUTE: plot_route_routine,
+            }
+        ),
     )
 
     hotkey_service = providers.Singleton(HotkeyService)

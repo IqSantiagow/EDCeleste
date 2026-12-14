@@ -120,6 +120,8 @@ def make_navigation_stats(**overrides) -> NavigationStats:
         is_in_supercruise=False,
         route_next_star_system="Alpha Centauri",
         route_remaining_jumps=3,
+        plotted_route_destination="Colonia",
+        plotted_route_jumps_left=5,
         is_docked=False,
         is_in_fsd_jump=False,
     )

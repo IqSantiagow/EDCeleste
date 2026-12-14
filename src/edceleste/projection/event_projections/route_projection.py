@@ -87,6 +87,19 @@ class RouteProjection(Projection):
             ]
         )
 
+    def get_destination_or_empty(self) -> str:
+        """The last system of the route read from NavRoute.json, also after the ship
+        has arrived there, until the game clears the route. Empty string when no route
+        is plotted or the file is not read yet."""
+        return self.route_system_names[-1] if self.route_system_names else ""
+
+    def count_jumps_left(self) -> int:
+        """The systems of the route after the current one. A current system that is
+        unknown or not on the route counts as the first one. 0 when the ship is at the
+        destination, no route is plotted or NavRoute.json is not read yet."""
+        position = self.__index_of_current_system_on_route_or_zero()
+        return len(self.route_system_names[position + 1 :])
+
     def __index_of_current_system_on_route_or_zero(self) -> int:
         """Index of the current system in the route, counted from 0. Returns 0
         when the current system is unknown or is not on the route, so 0 also

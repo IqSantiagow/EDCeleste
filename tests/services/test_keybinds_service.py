@@ -13,6 +13,7 @@ from edceleste.services.keybinds_service import KeybindService
 from edceleste.services.llm_service import SYSTEM_PROMPT
 from edceleste.services.models.keybinds_model import (
     EdAction,
+    GalaxyCameraAction,
     Keybind,
     MissingKeybindsError,
     RoutineAction,
@@ -107,6 +108,38 @@ class KeybindServiceTest(unittest.IsolatedAsyncioTestCase):
             mock_parse.return_value = tree
             service.load_keybinds()
         return service
+
+    def test_finds_a_menu_key_that_moves_the_galaxy_camera(self):
+        keys_of_camera_forward = {
+            b'<Primary Device="Keyboard" Key="Key_W" />': (
+                RoutineAction.UI_UP,
+                GalaxyCameraAction.CAM_TRANSLATE_FORWARD,
+            ),
+            b'<Primary Device="Keyboard" Key="Key_W">'
+            b'<Modifier Device="Keyboard" Key="Key_LeftShift" /></Primary>': None,
+            b'<Primary Device="Keyboard" Key="Key_UpArrow" />': None,
+        }
+        for binding, clash in keys_of_camera_forward.items():
+            with self.subTest(binding=binding):
+                service = self._load_service_with(
+                    b"<CamTranslateForward>" + binding + b"</CamTranslateForward>"
+                )
+
+                self.assertEqual(
+                    service.find_menu_key_that_also_moves_the_galaxy_camera(), clash
+                )
+
+    def test_loads_without_the_camera_actions(self):
+        tree = etree.parse(str(TEST_BINDS_FILE_LOCATION))
+        for camera_action in GalaxyCameraAction:
+            tree.getroot().remove(tree.getroot().find(camera_action.value))
+        service = self._make_service()
+
+        with patch("edceleste.services.keybinds_service.etree.parse") as mock_parse:
+            mock_parse.return_value = tree
+            service.load_keybinds()
+
+        self.assertIsNone(service.find_menu_key_that_also_moves_the_galaxy_camera())
 
     def test_should_raise_file_not_found_error_when_no_binds_files_found(self):
         self.mock_glob.return_value = []

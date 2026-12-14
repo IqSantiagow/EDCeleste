@@ -1,7 +1,12 @@
 from typing import Protocol
 
 from edceleste.protocols.base_service_protocol import BaseServiceProtocol
-from edceleste.services.models.keybinds_model import EdAction, Keybind, RoutineAction
+from edceleste.services.models.keybinds_model import (
+    EdAction,
+    GalaxyCameraAction,
+    Keybind,
+    RoutineAction,
+)
 from edceleste.services.models.settings_model import SettingsIssueModel, SettingsModel
 
 
@@ -42,6 +47,19 @@ class KeybindsProtocol(BaseServiceProtocol, Protocol):
         check is_bound() first to know. Brings the game window to the
         front first and raises GameWindowNotFoundException when the game is
         not running. Raises KeyError when the keybinds are not loaded yet."""
+        ...
+
+    async def type_text_into_game(self, text: str) -> None:
+        """Brings the game window to the front and types the text into the field
+        that has the focus, no Enter is added. Raises
+        GameWindowNotFoundException when the game is not running."""
+        ...
+
+    def find_menu_key_that_also_moves_the_galaxy_camera(
+        self,
+    ) -> tuple[RoutineAction, GalaxyCameraAction] | None:
+        """A menu key of the galaxy map that shares its keyboard key with a
+        camera move, with that camera move. None when there is no clash."""
         ...
 
     def validate_settings(

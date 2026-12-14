@@ -10,9 +10,10 @@ class RoutineProtocol(Protocol):
         keybindings are not loaded."""
         ...
 
-    async def run(self) -> RoutineResult:
+    async def run(self, arguments: dict[str, str] | None = None) -> RoutineResult:
         """Operates the game until the routine ends and returns what happened,
-        also when the game gave no answer. Raises
+        also when the game gave no answer. arguments holds what a routine needs
+        besides its name, a routine that needs nothing ignores it. Raises
         RuntimeError when the routine cannot go on."""
         ...
 

@@ -24,6 +24,9 @@ class NavigationStats:
     is_in_supercruise: bool
     route_next_star_system: str
     route_remaining_jumps: int
+    # From NavRoute.json, "" and 0 when no route is plotted or the file is unread.
+    plotted_route_destination: str
+    plotted_route_jumps_left: int
     is_docked: bool
     is_in_fsd_jump: bool
 

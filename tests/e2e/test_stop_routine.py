@@ -13,6 +13,13 @@ from tests.e2e.conftest import (
     send_comms_message,
 )
 from tests.e2e.test_instinct_fast_commands import LANDING_GEAR_KEYS
+from tests.e2e.test_plot_route import (
+    DESTINATION,
+    GALAXY_MAP_KEY,
+    FakeGalaxyMap,
+    commander_is_in_the_cockpit,
+    llm_that_plots_a_route_and_relays_the_answer,
+)
 from tests.e2e.test_request_docking import (
     KEYS_THAT_REQUEST_DOCKING,
     MENU_LEFT,
@@ -70,6 +77,10 @@ def is_celeste_thinking(app: App) -> bool:
 
 def pressed_keys(keyboard_log: list[str]) -> list[str]:
     return [line for line in keyboard_log if line.startswith("keyDown")]
+
+
+def keys_and_texts_sent(keyboard_log: list[str]) -> list[str]:
+    return [line for line in keyboard_log if not line.startswith("keyUp")]
 
 
 async def celeste_is_requesting_docking(edceleste, pilot) -> None:
@@ -259,3 +270,79 @@ async def test_should_grant_docking_asked_again_after_a_stopped_request(edcelest
         ):
             new_keys = edceleste.fake_keyboard.keyboard_log[len(keys_after_the_stop) :]
             assert new_keys == keys_in_the_log([*KEYS_THAT_REQUEST_DOCKING, UI_FOCUS])
+
+
+@allure.title(
+    "Talking with push-to-talk stops the route plotting, and Celeste says and "
+    "writes nothing"
+)
+async def test_should_stop_plotting_silently_when_the_commander_starts_to_talk(
+    edceleste,
+):
+    llm_requests: list[list[str]] = []
+    plot_the_route = llm_that_plots_a_route_and_relays_the_answer(DESTINATION)
+
+    async def plot_the_route_and_count_requests(messages, agent_info):
+        llm_requests.append(history_lines(messages))
+        async for piece in plot_the_route(messages, agent_info):
+            yield piece
+
+    with allure.step("Given game actions are allowed and speech to text is on"):
+        edceleste.allow_game_actions()
+        turn_on_talking(edceleste, HOLD_THE_KEY)
+
+    with allure.step("And the LLM plots the route when asked"):
+        edceleste.use_scripted_model(plot_the_route_and_count_requests)
+
+    async with edceleste.run_app() as pilot:
+        await edceleste.boot_to_dashboard(pilot, step_keyword="And")
+
+        with allure.step("And Celeste is in the middle of plotting a route"):
+            galaxy_map = FakeGalaxyMap(edceleste)
+            await commander_is_in_the_cockpit(edceleste, pilot)
+            await send_comms_message(pilot, f"plot a route to {DESTINATION}")
+            await edceleste.wait_until(
+                pilot,
+                lambda: "keyDown z" in edceleste.fake_keyboard.keyboard_log,
+                "the first key pressed in the open galaxy map",
+                timeout_seconds=10,
+            )
+            comms_before_talking = comms_entry_types(pilot.app)
+
+        with allure.step(f"When the Commander holds {HOLD_THE_KEY}"):
+            await start_talking(edceleste, pilot, HOLD_THE_KEY)
+            sent_when_he_talked = keys_and_texts_sent(
+                edceleste.fake_keyboard.keyboard_log
+            )
+
+        with allure.step("Then the route plotting is over and nothing more is sent"):
+            await edceleste.wait_until(
+                pilot,
+                lambda: not is_celeste_thinking(pilot.app),
+                "'Celeste is thinking...' gone, the route plotting is over",
+            )
+            await pilot.pause(1.5)
+            log = edceleste.fake_keyboard.keyboard_log
+            assert keys_and_texts_sent(log) == sent_when_he_talked
+
+        with allure.step("And the galaxy map is left open"):
+            assert log.count(f"keyDown {GALAXY_MAP_KEY}") == 1
+            assert galaxy_map.is_open
+
+        with allure.step("And no key stays held down in the game"):
+            let_go_keys = [line for line in log if line.startswith("keyUp")]
+            assert sorted(let_go_keys) == sorted(
+                line.replace("keyDown", "keyUp") for line in pressed_keys(log)
+            )
+
+        with allure.step("And Celeste says nothing"):
+            assert edceleste.spoken_texts == []
+
+        with allure.step("And COMMS shows no answer and no error"):
+            assert comms_entries(pilot.app, "llm-response") == []
+            assert comms_entry_types(pilot.app) == comms_before_talking
+
+        with allure.step("And the LLM is not asked again"):
+            assert len(llm_requests) == 1
+
+        await stop_talking(edceleste, pilot, HOLD_THE_KEY)

@@ -28,8 +28,11 @@ class RoutineRunner:
     def __init__(self, routines: dict[RoutineName, RoutineProtocol]) -> None:
         self._routines = routines
 
-    async def run_routine(self, name: RoutineName) -> RoutineResult:
-        """Runs the routine of that name until it ends and returns its result.
+    async def run_routine(
+        self, name: RoutineName, arguments: dict[str, str] | None = None
+    ) -> RoutineResult:
+        """Runs the routine of that name until it ends and returns its result,
+        arguments are handed to the routine as they are.
         Only one routine runs at a time. Raises RoutineException, with nothing
         pressed, when another one is running, the name has no routine or the
         routine says it cannot start (the message is its reason). Errors of the
@@ -51,7 +54,7 @@ class RoutineRunner:
         self._current_routine = self._routines[name]
 
         try:
-            return await self._current_routine.run()
+            return await self._current_routine.run(arguments)
         except asyncio.CancelledError:
             caller = asyncio.current_task()
             if caller is not None and caller.cancelling():
