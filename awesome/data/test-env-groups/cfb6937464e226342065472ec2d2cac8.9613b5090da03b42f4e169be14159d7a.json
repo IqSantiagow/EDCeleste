@@ -1,0 +1,1 @@
+{"id":"cfb6937464e226342065472ec2d2cac8.9613b5090da03b42f4e169be14159d7a","fullName":"tests.e2e.test_plot_route#test_should_not_plot_a_route_when_the_ship_is_not_ready","name":"A route is not plotted while the screen is system map","status":"passed","testResultsByEnv":{"default":"86cba5d80baf41d5a0847bbe120e5655"}}

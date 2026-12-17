@@ -1,0 +1,1 @@
+{"id":"3a204ab37c27450fe45d6aeefdb9c625.d41d8cd98f00b204e9800998ecf8427e","fullName":"tests.e2e.test_plot_route#test_should_say_the_route_was_not_plotted_for_an_unknown_system","name":"A system the game does not find is reported as not plotted and the galaxy map closes","status":"passed","testResultsByEnv":{"default":"597ba4875e1e0bae511223cdee7b7c2f"}}

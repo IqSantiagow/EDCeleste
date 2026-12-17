@@ -1,0 +1,1 @@
+{"id":"ed66c401607cfc9fca8b3205712a0097.d41d8cd98f00b204e9800998ecf8427e","fullName":"tests.e2e.test_ship_card#test_should_show_ship_cargo_and_earlier_repairs_after_a_late_start","name":"Celeste started in the middle of a session shows the ship, its cargo and earlier repairs","status":"passed","testResultsByEnv":{"default":"1463b46dc3faa49dcb8fc0db25e0589f"}}

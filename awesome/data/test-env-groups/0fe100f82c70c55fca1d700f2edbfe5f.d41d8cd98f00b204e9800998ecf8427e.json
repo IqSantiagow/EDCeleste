@@ -1,0 +1,1 @@
+{"id":"0fe100f82c70c55fca1d700f2edbfe5f.d41d8cd98f00b204e9800998ecf8427e","fullName":"tests.e2e.test_stop_routine#test_should_stop_plotting_silently_when_the_commander_starts_to_talk","name":"Talking with push-to-talk stops the route plotting, and Celeste says and writes nothing","status":"passed","testResultsByEnv":{"default":"bc87fe5f597d763572129cbaff687fb8"}}

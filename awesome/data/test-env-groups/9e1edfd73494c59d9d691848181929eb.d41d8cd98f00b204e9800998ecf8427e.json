@@ -1,0 +1,1 @@
+{"id":"9e1edfd73494c59d9d691848181929eb.d41d8cd98f00b204e9800998ecf8427e","fullName":"tests.e2e.test_plot_route#test_should_plot_the_route_close_the_map_and_say_the_jumps","name":"Celeste plots a route on one command, closes the galaxy map and says how many jumps it has","status":"passed","testResultsByEnv":{"default":"db4ee35a05addfabbe88d60547ae1442"}}

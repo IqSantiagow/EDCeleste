@@ -1,0 +1,1 @@
+{"id":"5a01298076d3595e4b917ec3b81c3f9b.d41d8cd98f00b204e9800998ecf8427e","fullName":"tests.services.test_routine_runner.TestRoutineRunner#test_stops_the_routine_on_the_event_loop_when_called_from_another_thread","name":"test_stops_the_routine_on_the_event_loop_when_called_from_another_thread","status":"passed","testResultsByEnv":{"default":"03f3663932bf2c9b0c8352d5994ed486"}}

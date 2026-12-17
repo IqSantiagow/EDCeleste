@@ -1,0 +1,1 @@
+{"id":"94ee7586e0c191522e918a9ee8c9f4e6.d41d8cd98f00b204e9800998ecf8427e","fullName":"tests.e2e.test_ship_card#test_should_say_no_data_before_the_game_reports_the_ship","name":"Before the game reports the ship, the SHIP card says NO DATA","status":"passed","testResultsByEnv":{"default":"e9e2bdf11b3be58ece6799c7f84d3bde"}}

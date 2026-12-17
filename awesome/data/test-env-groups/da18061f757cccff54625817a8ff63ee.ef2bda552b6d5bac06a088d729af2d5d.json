@@ -1,0 +1,1 @@
+{"id":"da18061f757cccff54625817a8ff63ee.ef2bda552b6d5bac06a088d729af2d5d","fullName":"tests.e2e.test_stop_routine#test_should_stop_docking_silently_when_the_commander_starts_to_talk","name":"Talking with the push-to-talk key stops the docking request, and Celeste says and writes nothing","status":"passed","testResultsByEnv":{"default":"405b94c5ddaa264f38961015816c4e93"}}

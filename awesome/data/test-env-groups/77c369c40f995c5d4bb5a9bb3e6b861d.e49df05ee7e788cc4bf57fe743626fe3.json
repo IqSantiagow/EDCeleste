@@ -1,0 +1,1 @@
+{"id":"77c369c40f995c5d4bb5a9bb3e6b861d.e49df05ee7e788cc4bf57fe743626fe3","fullName":"tests.e2e.test_plot_route#test_should_name_the_bindings_to_change_when_a_menu_key_moves_the_camera","name":"'UI up' on the same key as a galaxy map camera move is reported and nothing is typed","status":"passed","testResultsByEnv":{"default":"5cfc626294a9342026a7695f623fb851"}}
