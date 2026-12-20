@@ -1,0 +1,1 @@
+{"id":"7295005361f81d44d984f09b89434291.d41d8cd98f00b204e9800998ecf8427e","fullName":"tests.e2e.test_stop_routine#test_should_carry_out_the_next_order_and_remember_the_stop","name":"The order given right after stopping docking is carried out, and Celeste remembers the stop","status":"passed","testResultsByEnv":{"default":"c83e635a0ad9820fd3893d0e2be7e2ad"}}

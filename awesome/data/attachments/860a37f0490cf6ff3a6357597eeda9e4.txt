@@ -1,0 +1,1 @@
+WARNING  asyncio:base_events.py:1994 Executing <Task pending name='Task-14' coro=<PlotRouteRoutine.plot_route_to_system() running at /home/runner/work/EDCeleste/EDCeleste/src/edceleste/adapters/tools/routines/plot_route_routine.py:140> cb=[Task.task_wakeup()] created at /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/asyncio/tasks.py:420> took 0.246 seconds

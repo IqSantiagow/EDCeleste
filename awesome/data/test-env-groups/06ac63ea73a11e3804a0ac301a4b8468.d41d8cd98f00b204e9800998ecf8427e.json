@@ -1,0 +1,1 @@
+{"id":"06ac63ea73a11e3804a0ac301a4b8468.d41d8cd98f00b204e9800998ecf8427e","fullName":"tests.e2e.test_plot_route#test_should_stop_when_the_pilot_closes_the_galaxy_map","name":"Closing the galaxy map by hand stops the route plotting","status":"passed","testResultsByEnv":{"default":"58ec276e964d3162b7008f3fa1d1651c"}}

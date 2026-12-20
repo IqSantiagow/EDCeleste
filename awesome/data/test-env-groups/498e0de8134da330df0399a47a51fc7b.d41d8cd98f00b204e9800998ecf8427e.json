@@ -1,0 +1,1 @@
+{"id":"498e0de8134da330df0399a47a51fc7b.d41d8cd98f00b204e9800998ecf8427e","fullName":"tests.e2e.test_stop_routine#test_should_grant_docking_asked_again_after_a_stopped_request","name":"After a stopped docking request, the Commander can ask for docking again and it is granted","status":"passed","testResultsByEnv":{"default":"eb1978b489a21408f8cb9220fa0c4b0d"}}
