@@ -117,7 +117,7 @@ How the code is organised, and how to add a new game event, is in [CONTRIBUTING.
 
 ## License
 
-[MIT](LICENSE)
+[MIT + NO CLAUDE (MITNC-1.0)](LICENSE): MIT terms for everyone except Anthropic. Third-party code and models keep their own licenses.
 
 ### Credits
 
